@@ -2,7 +2,7 @@
 import { get, actualizar, guardarFoto, listarFotos, asignarFoto } from './estado.js';
 import { prepararFoto, elegirFotos, retosActivos } from './fotos.js';
 import { TEXTOS, RETO_CERO } from './historia.js';
-import { gata, medalla } from './arte.js';
+import { gata, medalla, icono } from './arte.js';
 
 // ---- Reparto (función pura) ----
 const MIN = 60000;
@@ -98,6 +98,8 @@ const PROPIOS = {
   cortada: 'Nos quedamos a medias. Elige otra vez todas las fotos: las que ya tenemos no se repiten.',
   delMovil: 'La del móvil',
   puesta: 'Está puesta aquí',
+  guardadas: (n) => (n === 1 ? 'Tu foto está guardada en este móvil.' : `Tus ${n} fotos están guardadas en este móvil.`),
+  perdidas: (n) => `${n === 1 ? 'Una foto no se ha guardado' : `${n} fotos no se han guardado`} bien. Elige otra vez todas: las que ya tenemos no se repiten.`,
   fuera: 'Si alguna no te gusta, tócala y la dejamos fuera.',
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -163,6 +165,7 @@ export async function montarSubida(el, { alTerminar } = {}) {
     navigator.wakeLock?.request('screen').then((v) => { vela = v; }, () => {});
     const vistas = new Set(camara.flatMap((f) => [f.rapida, `${f.nombre}|${f.peso}|${f.ts}`]));
     let fallos = 0;
+    const nuevas = [];
     aviso = '';
     actualizar((x) => { x.subiendo = true; });
     for (const [i, file] of ficheros.entries()) {
@@ -177,7 +180,7 @@ export async function montarSubida(el, { alTerminar } = {}) {
         const foto = await prepararFoto(file);
         const clave = `${foto.nombre}|${file.size}|${foto.ts}`;
         if (!vistas.has(clave)) {
-          await guardarFoto({ ...foto, tipo: 'camara', rapida });
+          nuevas.push(await guardarFoto({ ...foto, tipo: 'camara', rapida }));
           const ultima = $('.subida-ultima');
           if (ultima) { ultima.src = foto.mini; ultima.hidden = false; }
         }
@@ -193,6 +196,10 @@ export async function montarSubida(el, { alTerminar } = {}) {
     actualizar((x) => { delete x.subiendo; });
     if (fallos && !aviso) aviso = `${T.error} (${fallos} de ${ficheros.length})`;
     await releer();
+    // Se comprueba leyendo del almacén, no fiándose de que se mandó guardar.
+    const estan = new Set(camara.filter((f) => f.peso > 0).map((f) => f.id));
+    const faltan = nuevas.filter((id) => !estan.has(id)).length;
+    if (faltan) aviso = PROPIOS.perdidas(faltan);
     if (!camara.length) return inicio();
     redistribuir(camara);
     revision();
@@ -210,6 +217,7 @@ export async function montarSubida(el, { alTerminar } = {}) {
       <div class="subida-revision">
         <h1 class="titulo">${esc(T.titulo)}</h1>
         ${aviso ? `<p class="nota subida-aviso" role="alert">${esc(aviso)}</p>` : ''}
+        ${camara.length ? `<p class="nota subida-guardadas" role="status">${icono('check')} ${esc(PROPIOS.guardadas(camara.length))}</p>` : ''}
         <p class="texto">${esc(camara.length ? `${T.revisar} ${T.tocaPara}` : T.tocaPara)}</p>
         <ul class="subida-rejilla">${retos.map((r) => {
           const f = fotoDe(r.id);

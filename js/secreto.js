@@ -1,5 +1,5 @@
-// Menú del chófer: se abre manteniendo pulsado 2 s cualquier corazón con `data-secreto`.
-import { get, actualizar, reiniciar } from './estado.js';
+// Menú de papá: se abre manteniendo pulsado 2 s cualquier corazón con `data-secreto`.
+import { get, actualizar, reiniciar, listarFotos, comprobarGuardado } from './estado.js';
 import { RETO_CERO, PARADAS, CARTAS, TEXTOS } from './historia.js';
 import { avanzar, irA, saltarParadas, paradasAtajo, sellar, olvidarMarca } from './fotos.js';
 
@@ -28,6 +28,7 @@ export function montarSecreto(opciones) {
       <p class="nota" data-zona="avance" role="status"></p>
       ${boton('compartir', T.compartir, '')}
     </section>
+    <p class="nota" data-zona="guardado" role="status"></p>
     <div data-zona="reinicio"></div>
     ${boton('cerrar', T.cerrar, '')}`;
   document.body.append(dialogo);
@@ -124,6 +125,19 @@ function refrescar() {
   zona('ruta').querySelector('#s-ir').value = e.fase === 'ruta'
     ? (e.ui?.final ? 'final' : `parada:${PARADAS[e.parada].id}`) : e.fase;
   pedirReinicio(false);
+  contarGuardado(e);
+}
+// Lo que hay de verdad en este móvil, leído del almacén.
+async function contarGuardado(e) {
+  const p = zona('guardado');
+  try {
+    const [bien, fotos] = [await comprobarGuardado(), await listarFotos()];
+    const hechos = Object.keys(e.sellos).length;
+    const megas = fotos.reduce((s, f) => s + f.peso, 0) / 1e6;
+    p.textContent = !bien ? 'Ojo: este navegador no deja guardar. Abre el enlace en Safari o Chrome, sin modo privado.'
+      : !hechos && !fotos.length ? 'En este móvil no hay nada guardado: empieza desde el principio.'
+        : `Guardado en este móvil: ${hechos} ${hechos === 1 ? 'encargo hecho' : 'encargos hechos'} y ${fotos.length} ${fotos.length === 1 ? 'foto' : 'fotos'}${fotos.length ? ` (${Math.max(1, Math.round(megas))} MB)` : ''}.`;
+  } catch { p.textContent = 'No se ha podido leer lo guardado.'; }
 }
 const CAMPO = 'width:100%;min-height:52px;font:inherit;font-size:17px;margin:6px 0;padding:0 12px;color:var(--tinta);background:#fff;border:1.5px solid var(--borde);border-radius:12px';
 

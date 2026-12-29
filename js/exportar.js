@@ -8,9 +8,9 @@ const ceder = () => new Promise((ok) => setTimeout(ok, 0));
 
 // ---- PDF ----
 const pt = (mm) => +((mm * 72) / 25.4).toFixed(4);
-const LADO = pt(216); // 210 mm + 3 mm de sangrado por lado
-const CAJA = `[0 0 ${LADO} ${LADO}]`;
-const CORTE = `[${pt(3)} ${pt(3)} ${pt(213)} ${pt(213)}]`;
+const [AN, AL] = [pt(216), pt(276)]; // 210 × 270 mm + 3 mm de sangrado por lado
+const CAJA = `[0 0 ${AN} ${AL}]`;
+const CORTE = `[${pt(3)} ${pt(3)} ${pt(213)} ${pt(273)}]`;
 
 export function montarPDF(paginas, { titulo = '' } = {}) {
   const partes = [];
@@ -41,7 +41,7 @@ export function montarPDF(paginas, { titulo = '' } = {}) {
     const n = 4 + i * 3;
     objeto(n, `<< /Type /Page /Parent 2 0 R /MediaBox ${CAJA} /BleedBox ${CAJA} /TrimBox ${CORTE} ` +
       `/Resources << /XObject << /Im ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
-    flujo(n + 1, '', `q ${LADO} 0 0 ${LADO} 0 0 cm /Im Do Q`);
+    flujo(n + 1, '', `q ${AN} 0 0 ${AL} 0 0 cm /Im Do Q`);
     flujo(n + 2, `/Type /XObject /Subtype /Image /Width ${ancho} /Height ${alto} ` +
       '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ', jpeg);
   });
@@ -54,7 +54,7 @@ export function montarPDF(paginas, { titulo = '' } = {}) {
   return new Blob(partes, { type: 'application/pdf' });
 }
 
-const TAMANOS = [2551, 2048, 1600, 1200]; // 2551 px = 216 mm a 300 ppp
+const TAMANOS = [2551, 2048, 1600, 1200]; // 2551 px de ancho = 216 mm a 300 ppp
 
 export async function generarPDF(alAvanzar) {
   const paginas = await paginasLibro();
@@ -207,7 +207,7 @@ export async function generarZip(alAvanzar) {
     for (const r of incluidos) {
       const esChofer = chofer && r === RETO_CERO;
       yield* una(() => fotoDeReto(r.id),
-        (f) => `${dos(esChofer ? 0 : ++num)}-${sanearId(r.id)}.${extension(f)}`);
+        (f) => `${esChofer ? '00-en-el-coche' : `${dos(++num)}-${sanearId(r.id)}`}.${extension(f)}`);
     }
     let d = 0;
     for (const { id } of descartes) {

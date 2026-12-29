@@ -86,7 +86,7 @@ function prologo(e) {
       ${pie(`<div class="pasos" aria-hidden="true">${T.prologo.map((_, i) => `<i class="${i === paso ? 'aqui' : i < paso ? 'visto' : ''}"></i>`).join('')}</div>`, boton('seguirPrologo', 'Seguir', { icon: 'flecha' }))}`;
   }
   const hecho = e.sellos[RETO_CERO.id];
-  return `${cabecera(e)}${h1('Encargo de prueba')}${gata('mawi-acecha', { clase: 'media' })}${tarjetaReto(e, RETO_CERO)}
+  return `${cabecera(e)}${h1('El primer encargo')}${gata('mawi-acecha', { clase: 'media' })}${tarjetaReto(e, RETO_CERO)}
     ${hecho ? pie(boton('seguirSello', 'Seguir', { id: RETO_CERO.id, icon: 'flecha' })) : ''}`;
 }
 

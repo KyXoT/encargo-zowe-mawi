@@ -1,103 +1,140 @@
-// El libro: qué páginas tiene, cómo se dibuja cada una (igual en pantalla que en el PDF) y el lector que se hojea.
+// El libro: un álbum de tapa dura. Qué páginas tiene, cómo se dibuja cada una (igual en pantalla que en el PDF) y el lector que se hojea.
 import { get, actualizar, leerFoto, listarFotos } from './estado.js';
 import { retosActivos } from './fotos.js';
-import { PARADAS, CARTAS, RETO_CERO, TEXTOS, LIBRO } from './historia.js';
+import { PARADAS, RETO_CERO, TEXTOS, LIBRO } from './historia.js';
 import { gata, icono, fiesta, ruta, estampa } from './arte.js';
 import { SITIOS, tramo } from './mapa.js';
 
 // ======== Páginas ========
 const hora = (ts) => new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const esPar = (n) => n % 2 === 0;
+const proporcion = (f) => (f.ancho && f.alto ? f.ancho / f.alto : 1.5);
+const HOJAS_LLENAS = 8; // fotos sueltas que caben en dos páginas enfrentadas
+
+// Parte las fotos entre dos páginas de forma que se vean lo más grandes posible: de pie con de pie y apaisadas con apaisadas.
+function enDos(lista) {
+  const orden = [...lista].sort((a, b) => (proporcion(a) > 1) - (proporcion(b) > 1) || a.ts - b.ts);
+  let mejor;
+  for (let i = 1; i < orden.length; i++) {
+    const partes = [orden.slice(0, i), orden.slice(i)];
+    if (partes.some((p) => p.length > HOJAS_LLENAS / 2)) continue;
+    const llena = partes.map((p) => filas(p.map(proporcion), 1810, 2300, 36).reduce((s, [, , w, h]) => s + w * h, 0));
+    const nota = llena[0] + llena[1] + Math.min(...llena);
+    if (!mejor || nota > mejor.nota) mejor = { nota, partes };
+  }
+  // La página que tenga la foto más temprana, a la izquierda
+  return mejor.partes.sort((a, b) => Math.min(...a.map((f) => f.ts)) - Math.min(...b.map((f) => f.ts)));
+}
 
 // Pagina = { n, lado:'izq'|'der', tipo, leer:{titulo,sub,lineas:[[quien,texto]]}, ...lo que necesite su dibujo }
+// Todo va de dos en dos (izquierda y derecha), así que lo que se enfrenta en pantalla se enfrenta también en papel.
 export async function paginasLibro() {
   const e = get();
   const todas = await listarFotos();
   const fotos = new Map(todas.map((f) => [f.id, f]));
-  const fotoDe = (id) => fotos.get(e.asignadas[id]) || fotos.get(e.sellos[id]?.fotoId);
-  const esCarta = new Set(CARTAS.map((c) => c.id));
   const entrada = (reto) => {
-    const foto = fotoDe(reto.id);
+    const foto = fotos.get(e.asignadas[reto.id]) || fotos.get(e.sellos[reto.id]?.fotoId);
     if (!foto) return null;
     const parada = PARADAS.find((p) => p.retos.some((r) => r.id === reto.id));
     const ts = e.sellos[reto.id]?.ts;
     return {
-      id: reto.id, titulo: reto.titulo, pie: reto.pie, valor: reto.valor, juntos: reto.juntos, foto,
+      id: reto.id, titulo: reto.titulo, pie: reto.pie, juntos: reto.juntos, foto, cuento: LIBRO.cuentos[reto.id],
+      hora: ts && hora(ts), sitio: parada?.nombre,
       lugar: [parada?.nombre, ts && hora(ts)].filter(Boolean).join(' · '),
     };
   };
-  const entradas = retosActivos(e).map(entrada).filter(Boolean);
-  const cartas = entradas.filter((x) => esCarta.has(x.id));
+  const activos = retosActivos(e).filter((r) => r.id !== RETO_CERO.id);
+  const entradas = [e.sellos[RETO_CERO.id] ? RETO_CERO : null, ...activos].map((r) => r && entrada(r)).filter(Boolean);
   const antes = entradas.find((x) => x.id === 'antes');
   const despues = entradas.find((x) => x.id === 'despues');
   const pareja = antes && despues;
-  const retos = [e.sellos[RETO_CERO.id] && entrada(RETO_CERO), ...entradas.filter((x) => !esCarta.has(x.id) && !(pareja && x === despues))].filter(Boolean);
+  const relato = entradas.filter((x) => !(pareja && x === despues));
+  const puestas = new Set(entradas.map((x) => x.foto.id));
+  const sobran = todas.filter((f) => f.tipo === 'camara' && !puestas.has(f.id) && !(e.fuera || []).includes(f.id));
 
   const paginas = [];
   const poner = (tipo, datos = {}) => {
     const n = paginas.length + 1;
     paginas.push({ n, lado: esPar(n) ? 'izq' : 'der', tipo, leer: {}, ...datos });
   };
-  const deReto = (x) => ({ ...x, leer: { titulo: x.titulo, sub: x.lugar, lineas: Object.entries(x.pie) } });
+  // Fotos sin encargo: dos páginas enfrentadas, sin recortar ninguna.
+  const galeria = (lista, frase = '') => {
+    if (lista.length === 1) {
+      poner('frase', { frase: frase || LIBRO.descartes, leer: { lineas: [['', frase || LIBRO.descartes]] } });
+      poner('galeria', { fotos: lista });
+      return;
+    }
+    const [a, b] = enDos(lista);
+    poner('galeria', { fotos: a, frase, leer: { lineas: frase ? [['', frase]] : [] } });
+    poner('galeria', { fotos: b });
+  };
 
-  poner('cubierta', { leer: { titulo: `${LIBRO.titulo}, ${LIBRO.subtitulo}` } });
+  poner('cubierta', { leer: { titulo: `${LIBRO.tapa}. ${LIBRO.titulo}` } });
+  poner('guarda');
+  poner('portadilla', { leer: { titulo: `${LIBRO.titulo}, ${LIBRO.subtitulo}` } });
+  poner('lamina', { nombre: 'ventana', cy: 0.45 });
   poner('prologo', { leer: { lineas: [['', LIBRO.prologo]] } });
-  poner('mapa', { saltadas: e.saltadas, leer: { titulo: 'El recorrido', lineas: [['', LIBRO.mapa]] } });
+  poner('recorrido', { leer: { titulo: 'El recorrido', lineas: [['', LIBRO.mapa]] } });
+  poner('mapa');
 
-  // Se turnan las composiciones que admite la proporción de cada foto.
-  const vueltas = { h: 0, v: 0, c: 0 };
-  let ultima = '';
-  for (const x of retos) {
+  const bolsa = [...sobran];
+  let vuelta = 0;
+  let anchas = 0;
+  relato.forEach((x, i) => {
+    const leer = { titulo: x.titulo, sub: x.lugar, lineas: [['', x.cuento], ...Object.entries(x.pie)] };
     const r = proporcion(x.foto);
-    const clase = r >= 1.2 ? 'h' : r <= 0.8 ? 'v' : 'c';
-    const lista = { h: ['sangre', 'celo', 'nota', 'marco'], v: ['sangre', 'nota', 'celo', 'marco'], c: ['celo', 'marco', 'nota'] }[clase];
-    if (lista[vueltas[clase] % lista.length] === ultima) vueltas[clase]++;
-    ultima = lista[vueltas[clase]++ % lista.length];
-    poner('reto', { ...deReto(x), comp: ultima });
-  }
-
-  // Las páginas de respiro hacen que «antes y después» quede enfrentado y que el total sea par.
-  if (pareja && esPar(paginas.length + cartas.length)) {
-    poner('respiro', cartas.length
-      ? { gata: 'mawi-bola', titulo: TEXTOS.cartas.titulo, leer: { titulo: TEXTOS.cartas.titulo } } : { gata: 'mawi-bola' });
-  }
-  for (const x of cartas) poner('carta', deReto(x));
+    // Una apaisada sin nadie en el centro puede ocupar las dos páginas; si sale gente, el lomo le partiría la cara.
+    if (r >= 1.3 && !x.juntos && anchas++ % 2 === 0) {
+      poner('doble', { ...x, leer });
+      poner('doble', { ...x, leer: {} });
+    } else {
+      const foto = ['foto', { ...x, modo: r <= 0.95 ? 'sangre' : ['banda', 'marco'][vuelta % 2], leer: {} }];
+      const texto = ['cuento', { ...x, leer }];
+      for (const [tipo, datos] of vuelta % 2 ? [texto, foto] : [foto, texto]) poner(tipo, datos);
+      vuelta++;
+    }
+    // Las fotos sueltas van donde se hicieron, en cuanto hay bastantes para llenar dos páginas.
+    const limite = relato[i + 1]?.foto.ts ?? Infinity;
+    let hasta = bolsa.findIndex((f) => f.ts > limite);
+    if (hasta < 0) hasta = bolsa.length;
+    while (hasta >= 3 && i < relato.length - 1) {
+      const cuantas = hasta <= HOJAS_LLENAS ? hasta : Math.min(HOJAS_LLENAS, Math.ceil(hasta / Math.ceil(hasta / HOJAS_LLENAS)));
+      galeria(bolsa.splice(0, cuantas));
+      hasta -= cuantas;
+    }
+  });
   if (pareja) {
-    poner('comparacion', { ...antes, frase: LIBRO.antesDespues, leer: { titulo: antes.titulo, sub: antes.lugar, lineas: [['', LIBRO.antesDespues]] } });
-    poner('comparacion', deReto(despues));
+    for (const x of [antes, despues]) poner('comparacion', { ...x, frase: x === despues ? LIBRO.antesDespues : '', leer: { titulo: x.titulo, sub: x.lugar, lineas: x === despues ? [['', LIBRO.antesDespues]] : [] } });
   }
-
-  const puestas = new Set([...entradas, ...retos].map((x) => x.foto.id));
-  const sobran = todas.filter((f) => f.tipo === 'camara' && !puestas.has(f.id) && !(e.fuera || []).includes(f.id));
-  const hojas = Math.ceil(sobran.length / 4);
-  const portadilla = !esPar(paginas.length + hojas);
-  if (portadilla) {
-    poner('respiro', hojas
-      ? { gata: 'juntas-fiesta', titulo: LIBRO.descartes, leer: { lineas: [['', LIBRO.descartes]] } } : { gata: 'juntas-fiesta' });
-  }
-  for (let i = 0, de = 0; i < hojas; i++) {
-    const cuantas = Math.ceil((sobran.length - de) / (hojas - i));
-    const frase = i === 0 && !portadilla ? LIBRO.descartes : '';
-    poner('descartes', { fotos: sobran.slice(de, de += cuantas), frase, leer: { lineas: frase ? [['', frase]] : [] } });
+  for (let primera = true; bolsa.length; primera = false) {
+    const cuantas = Math.min(bolsa.length, HOJAS_LLENAS);
+    galeria(bolsa.splice(0, cuantas), primera ? LIBRO.descartes : '');
   }
   poner('cierre', { leer: { sub: LIBRO.firma, lineas: [['', LIBRO.cierre]] } });
+  poner('guarda');
   poner('contra', { leer: { lineas: [['', LIBRO.contra]] } });
   return paginas;
 }
 
-const proporcion = (f) => (f.ancho && f.alto ? f.ancho / f.alto : 1.5);
-
 // ======== Dibujo ========
-// Se dibuja en décimas de milímetro: la página con sangrado mide 2160 y el corte está a 30 del borde.
-const L = 2160;
-const FUERA = 120; // margen exterior: 9 mm del corte
-const LOMO = 180; // margen del lado que se cose
-const C = { papel: '#fffaf0', rojo: '#b3242a', linea: '#3b2a20', caramelo: '#d9a441', crema: '#f4e3d0', topo: '#7a6858', noche: '#0e1a38', luz: '#ffe9b0' };
-const MANO = '"Young Serif", "Iowan Old Style", Palatino, Georgia, serif';
+// Se dibuja en décimas de milímetro: la página con sangrado mide 2160 × 2760 y el corte está a 30 del borde (21 × 27 cm).
+export const ANCHO = 2160;
+export const ALTO = 2760;
+const L = ANCHO;
+const H = ALTO;
+const S = 30; // sangrado
+const FUERA = 190;
+const LOMO = 230;
+const C = {
+  papel: '#fffefb', tinta: '#26221f', suave: '#8d857c', fino: '#e4dcd0',
+  tapa: '#c93a2e', rosa: '#f8c9cb', crema: '#fff3df', pino: '#1d5a47', oro: '#f5bd45', noche: '#0e1a38',
+};
+const SERIF = '"Young Serif", "Iowan Old Style", Palatino, Georgia, serif';
 const LETRA = '"Nunito", ui-rounded, system-ui, -apple-system, sans-serif';
-const mano = (t) => `400 ${t}px ${MANO}`; // títulos
-const voz = (t) => `700 ${t * 0.86}px ${LETRA}`; // lo que dicen las gatas
+const CARTEL = '"Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif';
+const mano = (t) => `400 ${t}px ${SERIF}`;
 const fina = (t) => `700 ${t}px ${LETRA}`;
+const cartel = (t) => `400 ${t}px ${CARTEL}`;
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const azar = (s) => () => {
@@ -113,31 +150,12 @@ async function cargarFuentes() {
   if (fuentesListas || !document.fonts?.load) return;
   const intento = async () => {
     for (let i = 0; i < 8; i++) {
-      const r = await Promise.all([mano(40), fina(40)].map((f) => document.fonts.load(f, 'Añ¿?').catch(() => [])));
+      const r = await Promise.all([mano(40), fina(40), cartel(40)].map((f) => document.fonts.load(f, 'Añ¿?').catch(() => [])));
       if (r.every((x) => x.length)) { fuentesListas = true; return; }
       await espera(250);
     }
   };
   await Promise.race([intento(), espera(3500)]);
-}
-
-// ---- Trazos ----
-function trazo(ctx, puntos, ancho, color) {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.lineWidth = ancho;
-  ctx.beginPath();
-  puntos.forEach(([x, y]) => ctx.lineTo(x, y));
-  ctx.stroke();
-  ctx.restore();
-}
-function marcoLinea(ctx, x, y, w, h, ancho, color) {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = ancho;
-  ctx.strokeRect(x, y, w, h);
-  ctx.restore();
 }
 
 function huella(ctx, x, y, tam, giro, color) {
@@ -153,20 +171,15 @@ function huella(ctx, x, y, tam, giro, color) {
   }
   ctx.restore();
 }
-
-function corazon(ctx, x, y, tam, r, lleno = false) {
-  const p = [];
-  for (let t = 0; t <= 40; t++) {
-    const a = (t / 40) * Math.PI * 2;
-    p.push([x + (tam / 34) * 16 * Math.sin(a) ** 3, y - (tam / 34) * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]);
+function estrella(ctx, x, y, r, color, puntas = 5, k = 0.45) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < puntas * 2; i++) {
+    const a = (i * Math.PI) / puntas - Math.PI / 2;
+    const d = i % 2 ? r * k : r;
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
   }
-  if (lleno) {
-    ctx.fillStyle = C.rojo;
-    ctx.beginPath();
-    p.forEach(([a, b]) => ctx.lineTo(a, b));
-    ctx.fill();
-  }
-  trazo(ctx, p, tam * 0.13, C.rojo, r);
+  ctx.fill();
 }
 
 // ---- Letras ----
@@ -195,7 +208,7 @@ function ajustar(ctx, texto, ancho, tam, maxLineas = 1, fuente = mano) {
   }
 }
 
-function rotulo(ctx, texto, x, y, t, { color = C.rojo, alinear = 'left' } = {}) {
+function rotulo(ctx, texto, x, y, t, { color = C.tinta, alinear = 'left' } = {}) {
   ctx.font = mano(t);
   ctx.textAlign = alinear;
   ctx.fillStyle = color;
@@ -203,7 +216,7 @@ function rotulo(ctx, texto, x, y, t, { color = C.rojo, alinear = 'left' } = {}) 
   ctx.textAlign = 'left';
 }
 
-function parrafo(ctx, lineas, x, y, t, { fuente = mano, color = C.linea, alinear = 'left', alto = 1.12 } = {}) {
+function parrafo(ctx, lineas, x, y, t, { fuente = mano, color = C.tinta, alinear = 'left', alto = 1.12 } = {}) {
   ctx.font = fuente(t);
   ctx.fillStyle = color;
   ctx.textAlign = alinear;
@@ -239,7 +252,7 @@ async function lamina(ctx, nombre, x, y, w, h, cx = 0.5, cy = 0.5) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, (img.naturalWidth - sw) * cx, (img.naturalHeight - sh) * cy, sw, sh, x, y, w, h);
 }
-async function redonda(ctx, nombre, x, y, radio, aro = 10, color = C.caramelo) {
+async function redonda(ctx, nombre, x, y, radio, aro = 10, color = C.oro) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, radio, 0, 7);
@@ -257,8 +270,8 @@ async function redonda(ctx, nombre, x, y, radio, aro = 10, color = C.caramelo) {
 const nombreEstampa = (id) => estampa(id).split('/').at(-1).replace('.webp', '');
 
 // Una foto ya descodificada. Siempre hay que soltarla: en un iPhone cada una ocupa cerca de 100 MB.
-async function abrirFoto(ref) {
-  const guardada = await leerFoto(ref.id).catch(() => null);
+async function abrirFoto(ref, rapida) {
+  const guardada = rapida ? null : await leerFoto(ref.id).catch(() => null);
   if (guardada?.blob) {
     try {
       const b = await createImageBitmap(guardada.blob, { imageOrientation: 'from-image' });
@@ -277,11 +290,11 @@ async function abrirFoto(ref) {
 }
 // Llena la caja recortando lo justo; el recorte tira un poco hacia arriba, donde suelen estar las caras.
 async function ponerFoto(ctx, ref, x, y, w, h) {
-  const f = await abrirFoto(ref);
+  const f = await abrirFoto(ref, ctx.rapida);
   if (!f) {
-    ctx.fillStyle = C.crema;
+    ctx.fillStyle = '#efe7da';
     ctx.fillRect(x, y, w, h);
-    huella(ctx, x + w / 2, y + h / 2, Math.min(w, h) * 0.3, 0, C.caramelo);
+    huella(ctx, x + w / 2, y + h / 2, Math.min(w, h) * 0.3, 0, C.oro);
     return;
   }
   try {
@@ -298,471 +311,395 @@ const encajar = (ref, w, h) => {
   return r > w / h ? [w, w / r] : [h * r, h];
 };
 
-function celo(ctx, x, y, w, giro, r) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(giro);
-  const h = 78;
-  ctx.fillStyle = 'rgba(233,196,146,.74)';
-  ctx.beginPath();
-  ctx.moveTo(-w / 2, -h / 2);
-  ctx.lineTo(w / 2, -h / 2);
-  for (let i = 1; i <= 6; i++) ctx.lineTo(w / 2 + (i % 2 ? -10 : 0) - r() * 4, -h / 2 + (h * i) / 6);
-  ctx.lineTo(-w / 2, h / 2);
-  for (let i = 5; i > 0; i--) ctx.lineTo(-w / 2 + (i % 2 ? 10 : 0) + r() * 4, -h / 2 + (h * i) / 6);
-  ctx.fill();
-  ctx.restore();
-}
-
-// Copia de papel con borde blanco, girada, con su celo. (cx, cy) es el centro; w y h, el tamaño de la foto.
-async function pegada(ctx, ref, cx, cy, w, h, giro, r, { borde = 34, cintas = 'esquinas' } = {}) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(giro);
-  const a = w / 2 + borde;
-  const b = h / 2 + borde;
-  ctx.fillStyle = 'rgba(74,44,23,.13)';
-  ctx.fillRect(-a + 10, -b + 14, a * 2, b * 2);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(-a, -b, a * 2, b * 2);
-  ctx.strokeStyle = 'rgba(74,44,23,.35)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(-a, -b, a * 2, b * 2);
-  await ponerFoto(ctx, ref, -w / 2, -h / 2, w, h);
-  if (cintas === 'esquinas') {
-    celo(ctx, -a + 26, -b + 26, 250, -0.72, r);
-    celo(ctx, a - 26, -b + 26, 250, 0.7, r);
-  } else celo(ctx, (r() - 0.5) * w * 0.3, -b + 6, 280, (r() - 0.5) * 0.16, r);
-  ctx.restore();
-}
-
 async function ponerGata(ctx, quien, x, y, w) {
   const img = await fija(quien);
   if (!img) return;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, x, y, w, (w * img.naturalHeight) / img.naturalWidth);
 }
-// Alto de cada dibujo para un ancho de 1.
-const ALTO = { zowe: 220 / 274, mawi: 210 / 266, 'juntas-duermen': 258 / 464, 'mawi-duerme': 298 / 454, 'zowe-duerme': 290 / 418, 'juntas-fiesta': 378 / 462, 'mawi-bola': 364 / 408 };
-
-// ---- Textos de cada reto ----
-function medirComentario(ctx, quien, texto, w, t) {
-  const encima = w < 740; // en una columna estrecha, la gata va encima de su frase
-  const gw = encima ? Math.min(250, w * 0.55) : 210;
-  const gh = gw * ALTO[quien];
-  ctx.font = voz(t);
-  const lineas = partir(ctx, texto, encima ? w : w - gw - 30);
-  const tl = lineas.length * t * 1.08;
-  return { quien, encima, gw, gh, lineas, t, alto: encima ? gh + 12 + tl : Math.max(gh, tl) };
-}
-async function ponerComentario(ctx, m, x, y) {
-  await ponerGata(ctx, `cara-${m.quien}`, x, y + (m.encima ? 0 : Math.max(0, (m.alto - m.gh) / 2)), m.gw);
-  const tl = m.lineas.length * m.t * 1.08;
-  parrafo(ctx, m.lineas, m.encima ? x : x + m.gw + 30, m.encima ? y + m.gh + 12 : y + (m.alto - tl) / 2, m.t, { fuente: voz, alto: 1.08 });
-}
-const pies = (p) => ['zowe', 'mawi'].filter((q) => p.pie?.[q]).map((q) => [q, p.pie[q]]);
-
-// Todo en una columna: título, lugar y hora, y lo que opinan las gatas.
-async function columna(ctx, p, x, y, w, h, { conTitulo = true, centrada = true } = {}) {
-  let titulo, lugar, notas, total, k = 1;
-  for (; ; k -= 0.04) {
-    titulo = conTitulo ? ajustar(ctx, p.titulo, w, 150 * k, 4) : null;
-    lugar = conTitulo && p.lugar ? ajustar(ctx, p.lugar, w, 46 * Math.max(k, 0.84), 3, fina) : null;
-    notas = pies(p).map(([q, t]) => medirComentario(ctx, q, t, w, 82 * k));
-    total = (titulo ? titulo.lineas.length * titulo.t * 0.95 : 0) + (lugar ? 26 + lugar.lineas.length * lugar.t * 1.2 : 0)
-      + notas.reduce((s, n) => s + n.alto, 0) + notas.length * 64 * k;
-    if (total <= h || k < 0.56) break;
-  }
-  let yy = y + (centrada ? Math.max(0, (h - total) / 2) : 0);
-  if (titulo) {
-    titulo.lineas.forEach((l, i) => rotulo(ctx, l, x, yy + titulo.t * (0.74 + i * 0.95), titulo.t));
-    yy += titulo.lineas.length * titulo.t * 0.95;
-  }
-  if (lugar) yy += 26 + parrafo(ctx, lugar.lineas, x, yy + 26, lugar.t, { fuente: fina, color: C.topo, alto: 1.2 });
-  for (const n of notas) {
-    yy += 64 * k;
-    await ponerComentario(ctx, n, x, yy);
-    yy += n.alto;
-  }
-}
-
-// Lo mismo a lo ancho: título y hora arriba, las dos opiniones una junto a la otra.
-async function banda(ctx, p, x, y, w, h, { conTitulo = true } = {}) {
-  const m = (w - 70) / 2;
-  let titulo, notas, cabeza, total, k = 1;
-  for (; ; k -= 0.04) {
-    titulo = conTitulo ? ajustar(ctx, p.titulo, w, 170 * k, 1) : null;
-    cabeza = titulo ? titulo.t * 0.98 + (p.lugar ? 62 : 0) + 44 * k : 0;
-    notas = pies(p).map(([q, t]) => medirComentario(ctx, q, t, m, 86 * k));
-    total = cabeza + Math.max(0, ...notas.map((n) => n.alto));
-    if (total <= h || k < 0.52) break;
-  }
-  let yy = y + Math.max(0, (h - total) / 2);
-  if (titulo) {
-    rotulo(ctx, titulo.lineas[0], x, yy + titulo.t * 0.74, titulo.t);
-    if (p.lugar) parrafo(ctx, ajustar(ctx, p.lugar, w, 46, 1, fina).lineas, x, yy + titulo.t * 0.98 + 6, 46, { fuente: fina, color: C.topo });
-    yy += cabeza;
-  }
-  const alto = Math.max(0, ...notas.map((n) => n.alto));
-  for (const [i, n] of notas.entries()) await ponerComentario(ctx, n, x + i * (m + 70), yy + (alto - n.alto) / 2);
-}
-
-// ---- Composiciones ----
+// ---- Piezas ----
 const margenes = (p) => (p.lado === 'izq' ? [FUERA, L - LOMO] : [LOMO, L - FUERA]);
-const vertical = (p) => proporcion(p.foto) <= 0.8;
 
-const COMP = {
-  // La foto llega hasta el borde del papel por tres lados. Sin apenas recorte: el resto de la página es para el texto.
-  async sangre(ctx, p, r) {
-    const [x0, x1] = margenes(p);
-    const f = proporcion(p.foto);
-    if (vertical(p)) {
-      const w = Math.min(L * f, 1500);
-      const izq = p.lado === 'izq';
-      await ponerFoto(ctx, p.foto, izq ? L - w : 0, 0, w, L); // pegada al lomo; el texto, por fuera
-      trazo(ctx, [[izq ? L - w : w, -20], [izq ? L - w : w, L + 20]], 15, C.linea, r);
-      await columna(ctx, p, izq ? x0 : w + 70, 150, izq ? L - w - 70 - x0 : x1 - w - 70, L - 300);
-    } else {
-      const h = Math.min(L / f, 1500);
-      await ponerFoto(ctx, p.foto, 0, 0, L, h);
-      trazo(ctx, [[-20, h], [L + 20, h]], 15, C.linea, r);
-      await banda(ctx, p, x0, h + 50, x1 - x0, L - FUERA - h - 60);
+// Texto pequeño con las letras separadas, como los rótulos de las revistas.
+function rotulito(ctx, texto, x, y, t, color = C.tapa, alinear = 'left') {
+  ctx.font = `800 ${t}px ${LETRA}`;
+  ctx.fillStyle = color;
+  const letras = [...String(texto).toUpperCase()];
+  const aire = t * 0.14;
+  const ancho = letras.reduce((s, l) => s + ctx.measureText(l).width + aire, -aire);
+  let xx = alinear === 'center' ? x - ancho / 2 : alinear === 'right' ? x - ancho : x;
+  ctx.textAlign = 'left';
+  for (const l of letras) { ctx.fillText(l, xx, y); xx += ctx.measureText(l).width + aire; }
+}
+function folio(ctx, p) {
+  const izq = p.lado === 'izq';
+  ctx.font = fina(44);
+  ctx.fillStyle = C.suave;
+  ctx.textAlign = izq ? 'left' : 'right';
+  ctx.fillText(String(p.n - 2), izq ? FUERA : L - FUERA, H - 150);
+  ctx.textAlign = 'left';
+}
+const lisa = (ctx, color) => { ctx.fillStyle = color; ctx.fillRect(0, 0, L, H); };
+
+// Una gata sentada de espaldas, plana, de un color. (x, y) es el centro de su base; `k`, la escala; `m`, hacia dónde va la cola.
+function gataPlana(ctx, x, y, k, m, { pelo, sombra, rayas, bufanda }) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k * m, k);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = sombra;
+  ctx.lineWidth = 19;
+  ctx.beginPath();
+  ctx.moveTo(34, -12);
+  ctx.bezierCurveTo(92, -6, 98, -52, 74, -76);
+  ctx.stroke();
+  ctx.fillStyle = sombra;
+  for (const l of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(l * 32, -138); ctx.lineTo(l * 30, -178); ctx.lineTo(l * 4, -158);
+    ctx.fill();
+  }
+  ctx.fillStyle = pelo;
+  ctx.beginPath();
+  ctx.moveTo(-40, 0);
+  ctx.bezierCurveTo(-62, -44, -40, -88, -24, -112);
+  ctx.lineTo(24, -112);
+  ctx.bezierCurveTo(40, -88, 62, -44, 40, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, -136, 35, 30, 0, 0, 7);
+  ctx.fill();
+  if (rayas) {
+    ctx.strokeStyle = sombra;
+    ctx.lineWidth = 6;
+    for (const [w, yy] of [[17, -74], [23, -54], [26, -34]]) {
+      ctx.beginPath(); ctx.moveTo(-w, yy); ctx.quadraticCurveTo(0, yy + 9, w, yy); ctx.stroke();
     }
-  },
-  async celo(ctx, p, r) {
-    const [x0, x1] = margenes(p);
-    const giro = (p.n % 4 < 2 ? 1 : -1) * 0.024;
-    if (vertical(p)) {
-      const [w, h] = encajar(p.foto, 1120, 1620);
-      const izq = p.lado === 'izq'; // la foto, por fuera
-      await pegada(ctx, p.foto, izq ? x0 + 50 + w / 2 : x1 - 50 - w / 2, L / 2, w, h, giro, r);
-      const libre = x1 - x0 - w - 100 - 100;
-      await columna(ctx, p, izq ? x1 - libre : x0, 180, libre, L - 360);
-    } else {
-      const m = (x0 + x1) / 2;
-      const t = ajustar(ctx, p.titulo, x1 - x0, 210);
-      rotulo(ctx, t.lineas[0], m, 150 + t.t * 0.72, t.t, { alinear: 'center' });
-      if (p.lugar) parrafo(ctx, [p.lugar], m, 156 + t.t * 0.98, 46, { fuente: fina, color: C.topo, alinear: 'center' });
-      const arriba = 270 + t.t * 0.92;
-      const [w, h] = encajar(p.foto, 1620, 1130);
-      await pegada(ctx, p.foto, m, arriba + h / 2 + 34, w, h, giro, r);
-      const y = arriba + h + 130;
-      await banda(ctx, p, x0, y, x1 - x0, L - FUERA - y, { conTitulo: false });
-    }
-  },
-  // La foto grande arriba y, montada sobre su esquina, una nota de papel con lo que dicen las gatas.
-  async nota(ctx, p, r) {
-    const [x0, x1] = margenes(p);
-    const izq = p.lado === 'izq';
-    const v = vertical(p);
-    const f = proporcion(p.foto);
-    let caja;
-    if (v) {
-      const w = Math.min(1240, (L - 260) * f);
-      const h = w / f;
-      const x = izq ? 0 : L - w; // sale por el borde de fuera
-      await ponerFoto(ctx, p.foto, x, 0, w, h);
-      marcoLinea(ctx, izq ? -30 : x, -30, w + 30, h + 30, 13, C.linea, r);
-      const xt = izq ? w + 70 : LOMO;
-      const ancho = L - LOMO - w - 70;
-      const t = ajustar(ctx, p.titulo, ancho, 170, 4);
-      t.lineas.forEach((l, i) => rotulo(ctx, l, xt, 190 + t.t * (0.74 + i * 0.95), t.t));
-      let y = 190 + t.lineas.length * t.t * 0.95 + 26;
-      if (p.lugar) {
-        const l = ajustar(ctx, p.lugar, ancho, 46, 3, fina);
-        y += parrafo(ctx, l.lineas, xt, y, l.t, { fuente: fina, color: C.topo, alto: 1.2 });
-      }
-      for (let i = 0, n = Math.floor((w - 160) / 190); i < n; i++) {
-        huella(ctx, x + 140 + i * 190, (h + L - 30) / 2 + (i % 2 ? 42 : -42), 84, izq ? 1.5 : -1.5, i % 2 ? C.caramelo : C.topo);
-      }
-      caja = { w: ancho + 90, x: izq ? w - 50 : LOMO - 30, y: y + 90, h: L - 170 - y - 90 }; // pisa la foto 5 mm
-    } else {
-      const w = L - LOMO;
-      const h = Math.min(w / f, 1380);
-      await ponerFoto(ctx, p.foto, izq ? 0 : L - w, 0, w, h);
-      marcoLinea(ctx, izq ? -30 : L - w, -30, w + 30, h + 30, 13, C.linea, r);
-      const ancho = 640;
-      const xt = izq ? x0 : x1;
-      const t = ajustar(ctx, p.titulo, ancho, 170, 3);
-      const l = p.lugar ? ajustar(ctx, p.lugar, ancho, 46, 2, fina) : null;
-      const alto = t.lineas.length * t.t * 0.95 + (l ? 24 + l.lineas.length * 56 : 0);
-      let y = h + 40 + (L - FUERA - h - 40 - alto) / 2;
-      t.lineas.forEach((s, i) => rotulo(ctx, s, xt, y + t.t * (0.74 + i * 0.95), t.t, { alinear: izq ? 'left' : 'right' }));
-      y += t.lineas.length * t.t * 0.95 + 24;
-      if (l) parrafo(ctx, l.lineas, xt, y, l.t, { fuente: fina, color: C.topo, alto: 1.2, alinear: izq ? 'left' : 'right' });
-      const ww = x1 - x0 - ancho - 60;
-      caja = { w: ww, x: izq ? x1 - ww : x0, y: h - 60, h: L - FUERA - 20 - h + 60 };
-    }
-    // El papel se ajusta a lo que ocupa el texto.
-    const dentro = caja.w - 110;
-    let notas, alto;
-    for (let t = 84; ; t -= 2) {
-      notas = pies(p).map(([q, s]) => medirComentario(ctx, q, s, dentro, t));
-      alto = notas.reduce((s, n) => s + n.alto, 0) + (notas.length - 1) * 44 + 130;
-      if (alto <= caja.h || t < 42) break;
-    }
-    const y = caja.y + Math.max(0, (caja.h - alto) / 2) * 0.6;
-    ctx.save();
-    ctx.translate(caja.x + caja.w / 2, y + alto / 2);
-    ctx.rotate((izq ? 1 : -1) * 0.018);
-    ctx.translate(-caja.w / 2, -alto / 2);
-    ctx.fillStyle = 'rgba(74,44,23,.14)';
-    ctx.fillRect(10, 14, caja.w, alto);
-    ctx.fillStyle = '#fff3d6';
-    ctx.fillRect(0, 0, caja.w, alto);
-    marcoLinea(ctx, 0, 0, caja.w, alto, 8, C.caramelo, r);
-    let yy = 72;
-    for (const n of notas) { await ponerComentario(ctx, n, 55, yy); yy += n.alto + 44; }
-    celo(ctx, caja.w / 2, 4, 240, -0.05, r);
-    ctx.restore();
-  },
-  // Marco rojo y una gata dormida encima de la foto.
-  async marco(ctx, p, r) {
-    const [x0, x1] = margenes(p);
-    const izq = p.lado === 'izq';
-    const quien = ['juntas-duermen', 'mawi-duerme', 'zowe-duerme'][(p.n >> 1) % 3];
-    if (vertical(p)) {
-      const [w, h] = encajar(p.foto, 1130, 1480);
-      const x = izq ? x0 + 20 : x1 - 20 - w;
-      const y = L - FUERA - 40 - h;
-      await ponerFoto(ctx, p.foto, x, y, w, h);
-      marcoLinea(ctx, x - 12, y - 12, w + 24, h + 24, 16, C.rojo, r);
-      const gw = quien === 'juntas-duermen' ? w * 0.72 : Math.min(500, w * 0.56);
-      await ponerGata(ctx, quien, izq ? x + 50 : x + w - gw - 50, y - gw * ALTO[quien] + 22, gw);
-      const libre = x1 - x0 - w - 100;
-      await columna(ctx, p, izq ? x1 - libre : x0, 200, libre, L - 400);
-    } else {
-      const [w, h] = encajar(p.foto, x1 - x0 - 30, 1240);
-      const x = (x0 + x1 - w) / 2;
-      const y = 480;
-      await ponerFoto(ctx, p.foto, x, y, w, h);
-      marcoLinea(ctx, x - 12, y - 12, w + 24, h + 24, 16, C.rojo, r);
-      const gw = quien === 'juntas-duermen' ? 660 : 450;
-      await ponerGata(ctx, quien, izq ? x1 - gw - 60 : x0 + 60, y - gw * ALTO[quien] + 22, gw);
-      const libre = x1 - x0 - gw - 170;
-      let t = ajustar(ctx, p.titulo, libre, 180);
-      if (t.t < 132) t = ajustar(ctx, p.titulo, libre, 132, 2); // dos líneas más grandes se saldrían por arriba
-      const xt = izq ? x0 : x1;
-      const alto = t.lineas.length * t.t * 0.92 + 70;
-      const yt = y - 40 - alto;
-      t.lineas.forEach((l, i) => rotulo(ctx, l, xt, yt + t.t * (0.74 + i * 0.92), t.t, { alinear: izq ? 'left' : 'right' }));
-      if (p.lugar) parrafo(ctx, [p.lugar], xt, yt + alto - 58, 46, { fuente: fina, color: C.topo, alinear: izq ? 'left' : 'right' });
-      await banda(ctx, p, x0, y + h + 60, x1 - x0, L - FUERA - y - h - 60, { conTitulo: false });
-    }
-  },
-};
+    for (const xx of [-11, 0, 11]) { ctx.beginPath(); ctx.moveTo(xx, -160); ctx.lineTo(xx, -146); ctx.stroke(); }
+  }
+  ctx.fillStyle = bufanda;
+  ctx.beginPath();
+  ctx.roundRect ? ctx.roundRect(-29, -116, 58, 15, 7) : ctx.rect(-29, -116, 58, 15);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-22, -106); ctx.lineTo(-8, -106); ctx.lineTo(-11, -66); ctx.lineTo(-27, -68);
+  ctx.fill();
+  ctx.restore();
+}
+// El dibujo de la tapa: el árbol de Sol y, delante, las dos.
+function arbolYGatas(ctx, x, y, k) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = '#a92d24';
+  ctx.beginPath(); ctx.ellipse(0, 6, 470, 46, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#7b4a2d';
+  ctx.fillRect(-34, -110, 68, 110);
+  ctx.fillStyle = C.pino;
+  for (const [w, a, b] of [[330, -90, -480], [262, -330, -690], [186, -560, -880]]) {
+    ctx.beginPath();
+    ctx.moveTo(0, b);
+    ctx.lineTo(w, a);
+    ctx.quadraticCurveTo(w / 2, a + 46, 0, a + 22);
+    ctx.quadraticCurveTo(-w / 2, a + 46, -w, a);
+    ctx.fill();
+  }
+  const luces = [[-40, -790, 0], [36, -712, 1], [-92, -640, 2], [6, -612, 0], [104, -596, 2], [-150, -478, 1], [-46, -512, 2], [62, -478, 0], [160, -424, 1],
+    [-228, -196, 0], [-120, -330, 0], [-10, -372, 1], [116, -306, 2], [232, -178, 0]];
+  for (const [a, b, c] of luces) { ctx.fillStyle = [C.oro, C.rosa, C.crema][c]; ctx.beginPath(); ctx.arc(a, b, 17, 0, 7); ctx.fill(); }
+  estrella(ctx, 0, -900, 78, C.oro);
+  gataPlana(ctx, -128, 20, 2.05, -1, { pelo: '#a8703f', sombra: '#6b4122', rayas: true, bufanda: C.oro });
+  gataPlana(ctx, 128, 20, 1.95, 1, { pelo: '#fffaf0', sombra: '#cdbfb0', bufanda: C.oro });
+  ctx.restore();
+}
+
+// Reparte las fotos en filas del mismo ancho sin recortarlas, con la combinación que más papel llena.
+export function filas(razones, W, A, aire) {
+  let mejor = null;
+  const n = razones.length;
+  for (let corte = 0; corte < 2 ** (n - 1); corte++) {
+    const grupos = [[0]];
+    for (let i = 1; i < n; i++) if (corte & (1 << (i - 1))) grupos.push([i]); else grupos.at(-1).push(i);
+    const libre = A - aire * (grupos.length - 1);
+    const altos = grupos.map((g) => (W - aire * (g.length - 1)) / g.reduce((s, i) => s + razones[i], 0));
+    const k = Math.min(1, libre / altos.reduce((s, a) => s + a, 0));
+    const area = grupos.reduce((s, g, j) => s + g.reduce((q, i) => q + razones[i], 0) * (altos[j] * k) ** 2, 0);
+    // Que una no salga enorme y las demás minúsculas
+    const menor = Math.min(...grupos.map((g, j) => Math.min(...g.map((i) => razones[i])) * (altos[j] * k) ** 2));
+    const nota = area + menor * n;
+    if (!mejor || nota > mejor.nota) mejor = { nota, grupos, altos: altos.map((a) => a * k) };
+  }
+  const cajas = [];
+  const total = mejor.altos.reduce((s, a) => s + a, 0) + aire * (mejor.altos.length - 1);
+  let y = (A - total) / 2;
+  mejor.grupos.forEach((g, j) => {
+    const a = mejor.altos[j];
+    let x = (W - g.reduce((s, i) => s + razones[i] * a, 0) - aire * (g.length - 1)) / 2;
+    for (const i of g) { cajas[i] = [x, y, razones[i] * a, a]; x += razones[i] * a + aire; }
+    y += a + aire;
+  });
+  return cajas;
+}
 
 const DIBUJOS = {
-  // El título va escrito en el libro abierto que están mirando las gatas.
-  async cubierta(ctx) {
-    await lamina(ctx, 'e-libro', 0, 0, L, L);
-    const k = L / 1024;
-    const [a, b] = LIBRO.titulo.split(/\s+(?=\S+$)/);
-    const doble = (texto, x, y, t, giro) => {
-      ctx.save();
-      ctx.translate(x * k, y * k);
-      ctx.transform(1, giro, 0, 1, 0, 0);
-      rotulo(ctx, texto, 0, 0, t, { alinear: 'center' });
-      ctx.restore();
-    };
-    doble(a, 354, 748, ajustar(ctx, a, 268 * k, 130).t, 0.02);
-    doble(b, 668, 748, 190, -0.02);
-    ctx.font = fina(50);
-    const [c, d] = [LIBRO.subtitulo.split(' ').slice(0, 3).join(' '), LIBRO.subtitulo.split(' ').slice(3).join(' ')];
-    parrafo(ctx, [c], 354 * k, 768 * k, 58, { fuente: fina, alinear: 'center' });
-    parrafo(ctx, [d], 668 * k, 768 * k, 58, { fuente: fina, alinear: 'center' });
+  cubierta(ctx) {
+    lisa(ctx, C.tapa);
+    let t = 620;
+    ctx.font = cartel(t);
+    t *= 1500 / ctx.measureText(LIBRO.tapa).width;
+    t = Math.min(t, 640);
+    ctx.font = cartel(t);
+    ctx.fillStyle = C.rosa;
+    ctx.textAlign = 'center';
+    const base = 270 + t * 0.86;
+    ctx.fillText(LIBRO.tapa, L / 2, base);
+    ctx.textAlign = 'left';
+    rotulito(ctx, LIBRO.titulo, L / 2, base + 150, 78, C.crema, 'center');
+    arbolYGatas(ctx, L / 2, H - 330, 1.42);
   },
-  async prologo(ctx, p, r) {
+  guarda(ctx) {
+    lisa(ctx, C.rosa);
+    for (let f = 0; f < 12; f++) {
+      for (let c = 0; c < 10; c++) {
+        const x = c * 250 + (f % 2 ? 125 : 0) - 40;
+        const y = f * 250 + 20;
+        if ((f + c) % 3) huella(ctx, x, y, 74, ((f * 7 + c * 5) % 9) / 9 - 0.5, '#eda3a5');
+        else estrella(ctx, x, y, 40, C.tapa);
+      }
+    }
+  },
+  portadilla(ctx) {
+    const m = (LOMO + L - FUERA) / 2;
+    estrella(ctx, m, 760, 58, C.oro);
+    rotulito(ctx, LIBRO.titulo.split(' ')[0], m, 1010, 74, C.tapa, 'center');
+    rotulo(ctx, LIBRO.titulo.split(' ').at(-1), m, 1360, 400, { color: C.tinta, alinear: 'center' });
+    parrafo(ctx, [LIBRO.subtitulo], m, 1450, 92, { alinear: 'center', color: C.tinta });
+    parrafo(ctx, ['Fotos: mamá', 'Al volante: papá', 'Idea: Zowe y Mawi'], m, 2130, 62, { fuente: fina, alinear: 'center', color: C.suave, alto: 1.5 });
+  },
+  async lamina(ctx, p) { await lamina(ctx, p.nombre, 0, 0, L, H, p.cx, p.cy); },
+  async prologo(ctx, p) {
     const [x0, x1] = margenes(p);
-    const w = x1 - x0 - 220;
-    const t = ajustar(ctx, LIBRO.prologo, w, 94, 10);
-    const alto = t.lineas.length * t.t * 1.2;
-    const y = 200 + Math.max(0, (1060 - alto) / 2);
-    parrafo(ctx, t.lineas, x0 + 110, y, t.t, { alto: 1.2 });
-    trazo(ctx, [[x0 + 40, y + 10], [x0 + 48, y + alto - 40]], 18, C.rojo, r);
-    await ponerGata(ctx, 'juntas', (x0 + x1) / 2 - 440, 1310, 880);
+    const t = ajustar(ctx, LIBRO.prologo, x1 - x0 - 40, 104, 14);
+    const alto = t.lineas.length * t.t * 1.42;
+    const y = 1180 - alto / 2;
+    rotulito(ctx, 'Érase una vez', x0, y - 130, 58);
+    parrafo(ctx, t.lineas, x0, y, t.t, { alto: 1.42, color: C.tinta });
+    await ponerGata(ctx, 'juntas', x1 - 640, H - 330 - 640 * (406 / 466), 640);
+    folio(ctx, p);
+  },
+  // Las paradas, como un índice.
+  recorrido(ctx, p) {
+    const [x0, x1] = margenes(p);
+    const e = get();
+    const titulo = ajustar(ctx, 'El recorrido', x1 - x0, 210);
+    rotulo(ctx, titulo.lineas[0], x0, 520, titulo.t, { color: C.tinta });
+    const t = ajustar(ctx, LIBRO.mapa, x1 - x0, 90, 4);
+    let y = 600 + parrafo(ctx, t.lineas, x0, 600, t.t, { alto: 1.4, color: C.tinta }) + 190;
+    const paso = (H - 330 - y) / PARADAS.length;
+    for (const x of PARADAS) {
+      const ts = x.retos.map((r) => e.sellos[r.id]?.ts).filter(Boolean)[0];
+      ctx.fillStyle = C.fino;
+      ctx.fillRect(x0, y + paso * 0.36, x1 - x0, 3);
+      ctx.font = `800 58px ${LETRA}`;
+      ctx.fillStyle = C.tapa;
+      ctx.fillText(ts ? hora(ts) : '·', x0, y);
+      const n = ajustar(ctx, x.nombre, x1 - x0 - 260, 84);
+      rotulo(ctx, n.lineas[0], x0 + 260, y, n.t, { color: C.tinta });
+      y += paso;
+    }
+    folio(ctx, p);
   },
   async mapa(ctx, p) {
-    const [x0, x1] = margenes(p);
-    const m = (x0 + x1) / 2;
-    rotulo(ctx, 'El recorrido', m, 330, 190, { alinear: 'center' });
-    const w = x1 - x0;
-    const k = w / 680;
-    const y0 = 430;
-    const alto = 440 * k;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x0, y0, w, alto);
-    ctx.clip();
-    await lamina(ctx, 'plano', x0, y0 - 30 * k, w, 510 * k);
-    ctx.fillStyle = 'rgba(12,23,53,.38)';
-    ctx.fillRect(x0, y0, w, alto);
-    ctx.translate(x0, y0 - 30 * k);
-    ctx.scale(k, k);
-    ctx.strokeStyle = '#f6c95c';
-    ctx.lineWidth = 6;
+    // El plano llena la página; se recorta por los lados y los sitios se recolocan con él.
+    const img = await fija('plano');
+    const k = H / 510;
+    const an = 680 * k;
+    const quita = (x) => 0.445 * (x - 340) + 340; // los sitios se juntan hacia el centro para caber en vertical
+    const px = (s) => quita(s.x) * k - (an - L) / 2;
+    const py = (s) => (s.y - 246) * k * 1.42 + H / 2;
+    if (img) {
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, -(an - L) / 2, 0, an, H);
+    }
+    ctx.fillStyle = 'rgba(12,23,53,.5)';
+    ctx.fillRect(0, 0, L, H);
+    ctx.strokeStyle = C.oro;
+    ctx.lineWidth = 16;
     ctx.lineCap = 'round';
+    ctx.setLineDash([2, 46]);
     const ids = PARADAS.map((x) => x.id);
     for (let i = 0; i + 1 < ids.length; i++) {
-      const [a, b, c, d, e, f] = tramo(SITIOS[ids[i]], SITIOS[ids[i + 1]]);
-      ctx.beginPath();
-      ctx.moveTo(a, b);
-      ctx.quadraticCurveTo(c, d, e, f);
-      ctx.stroke();
+      const [s, q] = [SITIOS[ids[i]], SITIOS[ids[i + 1]]];
+      const [a, b, c, d, f, g] = tramo({ x: px(s), y: py(s) }, { x: px(q), y: py(q) });
+      ctx.beginPath(); ctx.moveTo(a, b); ctx.quadraticCurveTo(c, d, f, g); ctx.stroke();
     }
+    ctx.setLineDash([]);
     for (const id of ids.slice(0, -1)) {
       const s = SITIOS[id];
-      await redonda(ctx, nombreEstampa(s.id), s.x, s.y, 38, 4, '#f3dfb4');
-      ctx.font = `800 24px ${LETRA}`;
+      await redonda(ctx, nombreEstampa(s.id), px(s), py(s), 150, 14, C.crema);
+      ctx.font = `800 82px ${LETRA}`;
       ctx.textAlign = 'center';
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 22;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = C.noche;
-      ctx.strokeText(s.nombre, s.x, s.y + 65);
+      ctx.strokeText(s.nombre, px(s), py(s) + 250);
       ctx.fillStyle = '#fff';
-      ctx.fillText(s.nombre, s.x, s.y + 65);
+      ctx.fillText(s.nombre, px(s), py(s) + 250);
+      ctx.textAlign = 'left';
     }
+  },
+  async foto(ctx, p) {
+    const r = proporcion(p.foto);
+    if (p.modo === 'sangre') return ponerFoto(ctx, p.foto, 0, 0, L, H);
+    if (p.modo === 'banda') {
+      const h = Math.min(L / r, H - 700);
+      return ponerFoto(ctx, p.foto, 0, (H - h) / 2 - 60, L, h);
+    }
+    const [w, h] = encajar(p.foto, L - 330, H - 600);
+    return ponerFoto(ctx, p.foto, (L - w) / 2 + (p.lado === 'izq' ? -20 : 20), (H - h) / 2 - 60, w, h);
+  },
+  // La foto cruza el lomo: cada página dibuja su mitad.
+  async doble(ctx, p) {
+    const izq = p.lado === 'izq';
+    const w = (L - 2 * S) * 2 + 2 * S;
+    await ponerFoto(ctx, p.foto, izq ? 0 : -(L - 2 * S), 0, w, H);
+    if (!izq) return;
+    const [x0, x1] = margenes(p);
+    const c = ajustar(ctx, p.cuento, x1 - x0, 88, 6);
+    const t = ajustar(ctx, p.titulo, x1 - x0, 210, 2);
+    const alto = t.lineas.length * t.t * 1.02 + 50 + c.lineas.length * c.t * 1.38;
+    const y = H - 200 - alto;
+    const velo = ctx.createLinearGradient(0, y - 700, 0, H);
+    velo.addColorStop(0, 'rgba(10,12,22,0)');
+    velo.addColorStop(0.45, 'rgba(10,12,22,.62)');
+    velo.addColorStop(1, 'rgba(10,12,22,.88)');
+    // El velo también se apaga hacia el lomo, para que no se note el corte entre las dos páginas.
+    const tapa = document.createElement('canvas');
+    tapa.width = 216; tapa.height = 276;
+    const x = tapa.getContext('2d');
+    x.scale(0.1, 0.1);
+    x.fillStyle = velo;
+    x.fillRect(0, 0, L, H);
+    x.globalCompositeOperation = 'destination-in';
+    const lado = x.createLinearGradient(L * 0.62, 0, L - S, 0);
+    lado.addColorStop(0, '#000');
+    lado.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = lado;
+    x.fillRect(0, 0, L, H);
+    ctx.drawImage(tapa, 0, 0, L, H);
+    tapa.width = 0;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)';
+    ctx.shadowBlur = 24 * ctx.getTransform().a;
+    if (p.lugar) rotulito(ctx, p.lugar, x0, y - 70, 54, C.oro);
+    t.lineas.forEach((l, i) => rotulo(ctx, l, x0, y + t.t * (0.8 + i * 1.02), t.t, { color: '#fff' }));
+    parrafo(ctx, c.lineas, x0, y + t.lineas.length * t.t * 1.02 + 50, c.t, { alto: 1.38, color: '#fff' });
     ctx.restore();
-    marcoLinea(ctx, x0, y0, w, alto, 10, C.caramelo);
-    const t = ajustar(ctx, LIBRO.mapa, w - 160, 84, 3);
-    parrafo(ctx, t.lineas, m, 1755, t.t, { alinear: 'center' });
   },
-  async reto(ctx, p, r) { await COMP[p.comp](ctx, p, r); },
-  // Encargos sueltos: como cromos, con su marco rojo y tantos corazones como puntos.
-  async carta(ctx, p, r) {
+  async cuento(ctx, p) {
     const [x0, x1] = margenes(p);
-    const y0 = 150;
     const w = x1 - x0;
-    const h = L - 300;
-    ctx.fillStyle = '#fdf4e9';
-    ctx.fillRect(x0, y0, w, h);
-    marcoLinea(ctx, x0, y0, w, h, 14, C.rojo, r);
-    marcoLinea(ctx, x0 + 42, y0 + 42, w - 84, h - 84, 7, C.caramelo, r);
-    await redonda(ctx, nombreEstampa(p.id), x0 + 190, y0 + 190, 112);
-    for (let i = 0; i < (p.valor || 1); i++) corazon(ctx, x1 - 150 - i * 125, y0 + 185, 92, r, true);
-    const lado = 320; // hueco del icono
-    const derecha = 110 + (p.valor || 1) * 125;
-    let t = ajustar(ctx, p.titulo, w - lado - derecha, 170);
-    if (t.t < 118) t = ajustar(ctx, p.titulo, w - lado - derecha, 118, 2);
-    const alto = t.lineas.length * t.t * 0.92;
-    const yt = y0 + 185 - (alto + 60) / 2;
-    t.lineas.forEach((l, i) => rotulo(ctx, l, x0 + lado, yt + t.t * (0.74 + i * 0.92), t.t));
-    if (p.lugar) parrafo(ctx, [p.lugar], x0 + lado, yt + alto + 16, 46, { fuente: fina, color: C.topo });
-    const arriba = y0 + 350;
-    if (vertical(p)) {
-      const [fw, fh] = encajar(p.foto, 1020, h - 450);
-      const x = x0 + 100;
-      const y = arriba + (h - 440 - fh) / 2;
-      await ponerFoto(ctx, p.foto, x, y, fw, fh);
-      marcoLinea(ctx, x, y, fw, fh, 14, C.linea, r);
-      await columna(ctx, p, x + fw + 70, arriba, w - fw - 260, h - 440, { conTitulo: false });
-    } else {
-      const [fw, fh] = encajar(p.foto, w - 200, 1060);
-      const x = x0 + (w - fw) / 2;
-      await ponerFoto(ctx, p.foto, x, arriba, fw, fh);
-      marcoLinea(ctx, x, arriba, fw, fh, 14, C.linea, r);
-      const y = arriba + fh + 40;
-      await banda(ctx, p, x0 + 100, y, w - 200, y0 + h - 75 - y, { conTitulo: false });
+    let y = 470;
+    if (p.lugar) rotulito(ctx, p.lugar, x0, y, Math.min(56, (56 * 38) / Math.max(38, p.lugar.length)));
+    const t = ajustar(ctx, p.titulo, w, 230, 2);
+    y += 80;
+    t.lineas.forEach((l, i) => rotulo(ctx, l, x0, y + t.t * (0.8 + i * 1.04), t.t, { color: C.tinta }));
+    y += t.lineas.length * t.t * 1.04 + 80;
+    // Lo que dicen las gatas, abajo, como dos bocadillos sin adornos.
+    const notas = ['zowe', 'mawi'].filter((q) => p.pie?.[q]).map((q) => {
+      const n = ajustar(ctx, p.pie[q], w - 330, 80, 4, fina);
+      return { q, ...n, alto: Math.max(230, n.lineas.length * n.t * 1.3) };
+    });
+    let yy = H - 300 - notas.reduce((s, n) => s + n.alto, 0) - (notas.length - 1) * 60;
+    ctx.fillStyle = C.tapa;
+    ctx.fillRect(x0, yy - 110, 150, 9);
+    let c;
+    for (let t = 96; t > 60; t -= 3) {
+      c = ajustar(ctx, p.cuento, w, t, 9);
+      if (y + c.lineas.length * c.t * 1.45 < yy - 190) break;
     }
+    parrafo(ctx, c.lineas, x0, y, c.t, { alto: 1.45, color: C.tinta });
+    for (const n of notas) {
+      await ponerGata(ctx, `cara-${n.q}`, x0, yy + (n.alto - 210) / 2, 262);
+      parrafo(ctx, n.lineas, x0 + 330, yy + (n.alto - n.lineas.length * n.t * 1.3) / 2, n.t, { fuente: fina, alto: 1.3, color: C.tinta });
+      yy += n.alto + 60;
+    }
+    folio(ctx, p);
   },
-  async comparacion(ctx, p, r) {
+  async comparacion(ctx, p) {
     const [x0, x1] = margenes(p);
-    const m = (x0 + x1) / 2;
-    const t = ajustar(ctx, p.titulo, x1 - x0, 230);
-    rotulo(ctx, t.lineas[0], m, 310, t.t, { alinear: 'center' });
-    if (p.lugar) parrafo(ctx, [p.lugar], m, 382, 46, { fuente: fina, color: C.topo, alinear: 'center' });
-    const [w, h] = encajar(p.foto, 1640, 1160);
-    await pegada(ctx, p.foto, m, 500 + 580 + 34, w, h, p.lado === 'izq' ? -0.014 : 0.014, r);
+    const [w, h] = encajar(p.foto, x1 - x0, 1700);
+    const y = 230 + (1700 - h) / 2;
+    const x = p.lado === 'izq' ? x1 - w : x0; // las dos, arrimadas al lomo
+    await ponerFoto(ctx, p.foto, x, y, w, h);
+    if (p.hora) rotulito(ctx, p.hora, x, y + h + 130, 56);
+    rotulo(ctx, p.titulo, x, y + h + 330, ajustar(ctx, p.titulo, w, 190).t, { color: C.tinta });
     if (p.frase) {
-      const f = ajustar(ctx, p.frase, x1 - x0 - 200, 108, 2);
-      parrafo(ctx, f.lineas, m, 1790 + (250 - f.lineas.length * f.t * 1.12) / 2, f.t, { alinear: 'center' });
-    } else await banda(ctx, p, x0, 1750, x1 - x0, L - FUERA - 1750, { conTitulo: false });
-  },
-  async respiro(ctx, p, r) {
-    const m = L / 2;
-    const der = p.lado === 'der' ? 1 : -1;
-    for (let i = 0; i < 9; i++) {
-      const k = i / 8;
-      huella(ctx, m + der * (-760 + k * 1520), 330 + Math.sin(k * 4) * 130 + (i % 2 ? 62 : -62), 92, der * (1.35 + Math.cos(k * 4) * 0.35), i % 2 ? C.caramelo : C.topo);
+      const f = ajustar(ctx, p.frase, w, 80, 3);
+      parrafo(ctx, f.lineas, x, y + h + 400, f.t, { alto: 1.4, color: C.suave });
     }
-    if (p.titulo) {
-      const t = ajustar(ctx, p.titulo, 1500, 230, 3);
-      const y = 900 - (t.lineas.length * t.t) / 2;
-      t.lineas.forEach((l, i) => rotulo(ctx, l, m, y + t.t * (0.74 + i), t.t, { alinear: 'center' }));
-    } else corazon(ctx, m, 850, 200, r);
-    const gw = 860;
-    await ponerGata(ctx, p.gata, m - gw / 2, 1240, gw);
+    folio(ctx, p);
   },
-  async descartes(ctx, p, r) {
-    const [x0, x1] = margenes(p);
-    let y0 = 140;
+  async galeria(ctx, p) {
+    const [x0, x1] = [p.lado === 'izq' ? 160 : 190, p.lado === 'izq' ? L - 190 : L - 160];
+    let y0 = 190;
     if (p.frase) {
-      const t = ajustar(ctx, p.frase, x1 - x0 - 100, 120, 2);
-      t.lineas.forEach((l, i) => rotulo(ctx, l, (x0 + x1) / 2, y0 + t.t * (0.74 + i), t.t, { alinear: 'center' }));
-      y0 += t.lineas.length * t.t + 40;
+      const f = ajustar(ctx, p.frase, x1 - x0, 110, 2);
+      y0 += parrafo(ctx, f.lineas, x0, 210, f.t, { alto: 1.25, color: C.tinta }) + 90;
     }
-    const W = x1 - x0;
-    const H = L - 140 - y0;
-    const f = p.fotos;
-    const acostadas = f.every((x) => proporcion(x) > 1);
-    // Cajas [x, y, ancho, alto] en fracciones de la zona útil
-    const cajas = {
-      1: [[0, 0, 1, 1]],
-      2: acostadas ? [[0, 0, 0.92, 0.5], [0.08, 0.5, 0.92, 0.5]] : [[0, 0, 0.52, 0.86], [0.48, 0.14, 0.52, 0.86]],
-      3: [[0, 0, 0.53, 0.52], [0.47, 0.04, 0.53, 0.52], [0.12, 0.52, 0.76, 0.48]],
-      4: [[0, 0, 0.53, 0.52], [0.47, 0.02, 0.53, 0.52], [0, 0.48, 0.53, 0.52], [0.47, 0.49, 0.53, 0.51]],
-    }[f.length];
-    for (const [i, foto] of f.entries()) {
-      const [a, b, c, d] = cajas[i];
-      const [w, h] = encajar(foto, c * W - 76, d * H - 100);
-      await pegada(ctx, foto, x0 + (a + c / 2) * W, y0 + (b + d / 2) * H + 14, w, h, (i % 2 ? 1 : -1) * (0.015 + r() * 0.028), r, { borde: 24, cintas: 'una' });
+    const cajas = filas(p.fotos.map(proporcion), x1 - x0, H - 270 - y0, 36);
+    for (const [i, foto] of p.fotos.entries()) {
+      const [x, y, w, h] = cajas[i];
+      await ponerFoto(ctx, foto, x0 + x, y0 + y, w, h);
     }
+    folio(ctx, p);
   },
-  async cierre(ctx, p, r) {
+  frase(ctx, p) {
     const [x0, x1] = margenes(p);
-    const m = (x0 + x1) / 2;
-    const t = ajustar(ctx, LIBRO.cierre, 1480, 150, 4);
-    const y = 230 + (560 - t.lineas.length * t.t * 1.12) / 2;
-    parrafo(ctx, t.lineas, m, y, t.t, { alinear: 'center' });
-    await ponerGata(ctx, 'juntas-duermen', m - 620, 890, 1240);
-    const s = ajustar(ctx, LIBRO.firma, 1000, 84);
-    parrafo(ctx, s.lineas, m, 1660, s.t, { alinear: 'center' });
-    huella(ctx, m - 620, 1850, 170, -0.2, C.caramelo);
-    huella(ctx, m + 620, 1850, 170, 0.2, C.topo);
-    rotulo(ctx, 'Zowe y Mawi', m, 1900, 150, { alinear: 'center' });
+    const t = ajustar(ctx, p.frase, x1 - x0, 170, 5);
+    parrafo(ctx, t.lineas, x0, (H - t.lineas.length * t.t * 1.25) / 2, t.t, { alto: 1.25, color: C.tinta });
+    folio(ctx, p);
   },
-  // Contraportada: las dos de espaldas, mirando las luces.
-  async contra(ctx) {
-    await lamina(ctx, 'e-callao', 0, 0, L, L, 0.49);
-    const velo = ctx.createLinearGradient(0, 0, 0, 1000);
-    velo.addColorStop(0, 'rgba(9,17,42,.94)');
-    velo.addColorStop(0.6, 'rgba(9,17,42,.72)');
-    velo.addColorStop(1, 'rgba(9,17,42,0)');
-    ctx.fillStyle = velo;
-    ctx.fillRect(0, 0, L, 1000);
-    let y = 190;
+  async cierre(ctx, p) {
+    const [x0, x1] = margenes(p);
+    const t = ajustar(ctx, LIBRO.cierre, x1 - x0, 160, 6);
+    const alto = parrafo(ctx, t.lineas, x0, 480, t.t, { alto: 1.28, color: C.tinta });
+    const f = ajustar(ctx, LIBRO.firma, x1 - x0, 66, 1, fina);
+    parrafo(ctx, f.lineas, x0, 480 + alto + 70, f.t, { fuente: fina, color: C.tapa });
+    const w = 1240;
+    await ponerGata(ctx, 'juntas-duermen', (x0 + x1 - w) / 2, H - 420 - w * (256 / 462), w);
+  },
+  contra(ctx) {
+    lisa(ctx, C.tapa);
+    gataPlana(ctx, L / 2 - 105, 1330, 1.7, -1, { pelo: '#a8703f', sombra: '#6b4122', rayas: true, bufanda: C.oro });
+    gataPlana(ctx, L / 2 + 105, 1330, 1.62, 1, { pelo: '#fffaf0', sombra: '#cdbfb0', bufanda: C.oro });
+    let y = 1500;
     for (const frase of LIBRO.contra.match(/[^.]+\.?/g) || []) {
-      const t = ajustar(ctx, frase.trim(), 1560, 98, 3);
-      y += parrafo(ctx, t.lineas, L / 2, y, t.t, { alinear: 'center', color: C.luz }) + 26;
+      const t = ajustar(ctx, frase.trim(), 1300, 74, 3, fina);
+      y += parrafo(ctx, t.lineas, L / 2, y, t.t, { fuente: fina, alinear: 'center', color: C.rosa, alto: 1.4 }) + 20;
     }
   },
 };
 
 // Una página (y una foto) cada vez, pida quien pida: así la pantalla y el PDF no se pelean por la memoria.
-let cola = Promise.resolve();
-export function dibujarPagina(pagina, canvas, px) {
-  const turno = cola.then(async () => {
+// Las pasadas rápidas (solo miniaturas) tienen su propia cola y no esperan a las buenas.
+const colas = { buena: Promise.resolve(), rapida: Promise.resolve() };
+export function dibujarPagina(pagina, canvas, px, { rapida = false } = {}) {
+  const cual = rapida ? 'rapida' : 'buena';
+  const turno = colas[cual].then(async () => {
     await cargarFuentes();
-    canvas.width = canvas.height = px;
+    canvas.width = px;
+    canvas.height = Math.round((px * ALTO) / ANCHO);
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('No hay memoria para el lienzo');
-    ctx.setTransform(px / L, 0, 0, px / L, 0, 0);
+    ctx.rapida = rapida;
+    ctx.setTransform(px / L, 0, 0, canvas.height / H, 0, 0);
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = C.papel;
-    ctx.fillRect(0, 0, L, L);
-    await DIBUJOS[pagina.tipo](ctx, pagina, azar(pagina.n * 97 + 5));
+    lisa(ctx, C.papel);
+    await DIBUJOS[pagina.tipo](ctx, pagina);
   });
-  cola = turno.catch(() => {});
+  colas[cual] = turno.catch(() => {});
   return turno;
 }
 
@@ -774,11 +711,12 @@ const T = {
   siguiente: 'Página siguiente',
   principio: 'Volver al principio',
   otra: 'Otra vez',
-  pista: 'Pasa las páginas con el dedo',
+  entero: 'Ver el libro abierto',
+  cerca: 'Acercar',
+  pista: 'Pasa las hojas con el dedo. Toca en el centro para ver el libro entero.',
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SOBRA = 216 / 210; // el lienzo lleva sangrado; en pantalla se enseña ya cortado
 
 export async function montarLibro(el) {
   const raiz = document.createElement('section');
@@ -805,7 +743,7 @@ export async function montarLibro(el) {
     if (!get().libroAbierto) await descubrir(raiz, lista, vivo);
     else await lista;
     if (!vivo()) return;
-    lector.montar({ cerrado: true, frase: LIBRO.reveladora.at(-1) });
+    lector.montar({ frase: LIBRO.reveladora.at(-1) });
   } catch (e) { fallo(e); }
 }
 
@@ -881,7 +819,7 @@ async function descubrir(raiz, lista, vivo) {
     if (i > 0) { await Promise.race([cargadas.catch(() => {}), espera(4000)]); colocar(i); }
     // Un instante para que no se salte la frase con un toque doble
     boton.disabled = true;
-    await espera(quieto() ? 300 : 900);
+    await espera(350);
     boton.disabled = false;
     await new Promise((ok) => {
       raiz.onclick = () => ok();
@@ -899,140 +837,251 @@ async function descubrir(raiz, lista, vivo) {
   if (vivo()) fiesta(document.body);
 }
 
+// El libro es siempre un libro abierto: tapas, taco de hojas y dos páginas. En vertical, la vista se acerca a una página
+// y pasa a la de al lado cruzando el lomo; tocando en el centro se aleja y se ve entero. En apaisado se ve entero siempre.
+const PASOS = 8; // tiras en las que se curva la hoja al pasar
 function crearLector(raiz, paginas, vivo) {
   const N = paginas.length;
-  let doble = false;
-  let lado = 300; // tamaño de la página en pantalla
-  let vista = 0;
+  const V = N / 2; // última pareja (0 es la tapa cerrada)
+  let apaisado = false;
+  let entero = false;
+  let lado = 300;
+  let vuelo = 6; // lo que la tapa sobresale de las hojas
+  let taco = 6;
+  let ancho = 390; // hueco disponible
+  let n = 1; // página a la que se mira
   let cerrado = true;
-  let mover = null; // giro en marcha: { a, b, dir, k }
+  let mover = null; // { lo, hi, giro, k }
   let animando = null;
   const hojas = new Map(); // n -> { div, canvas, px }
 
-  // De una en una: la vista v enseña la página v+1. En doble: 2v a la izquierda y 2v+1 a la derecha.
-  const vistas = () => (doble ? N / 2 + 1 : N);
-  const izq = (v) => (doble && v > 0 ? 2 * v : 0);
-  const der = (v) => (doble ? (2 * v + 1 <= N ? 2 * v + 1 : 0) : v + 1);
-  const primera = (v) => (doble ? Math.max(1, 2 * v) : v + 1);
-  const vistaDe = (n) => (doble ? Math.floor(n / 2) : n - 1);
+  const amplio = () => apaisado || entero;
+  const pareja = (m) => Math.floor(m / 2);
+  const izq = (v) => (v > 0 ? 2 * v : 0);
+  const der = (v) => (v < V ? 2 * v + 1 : 0);
+  const esTapa = (m) => m === 1 || m === 2 || m >= N - 1;
+  // Por dónde se pasa: de dos en dos con el libro entero; de cerca, de una en una y sin pararse en las guardas.
+  const camino = () => paginas.map((p) => p.n).filter((m) => (amplio() ? m === 1 || esPar(m) : m !== 2 && m !== N - 1));
+  const ajustada = (m) => (amplio() ? (m === 1 ? 1 : 2 * pareja(m)) : m === 2 ? 3 : m === N - 1 ? N - 2 : m);
+  const vecina = (dir) => { const c = camino(); return c[c.indexOf(n) + dir]; };
 
   function medir() {
     const W = document.documentElement.clientWidth;
-    const H = innerHeight;
-    doble = W > H && W >= 600;
-    lado = Math.floor(doble ? Math.min((W - 152) / 2, H - 28, 760) : Math.min(W - 24, H - 250, 640));
-    lado = Math.max(200, lado);
-    raiz.classList.toggle('doble', doble);
+    const A = innerHeight;
+    apaisado = W > A && W >= 600;
+    ancho = apaisado ? W - 150 : W;
+    const f = 2700 / 2100;
+    lado = Math.max(170, Math.floor(apaisado ? Math.min((W - 190) / 2, (A - 40) / f, 720) : Math.min(W * 0.9, (A - 200) / f, 600)));
+    vuelo = Math.max(4, Math.round(lado * 0.018));
+    taco = Math.max(4, Math.round(lado * 0.02));
+    raiz.classList.toggle('doble', apaisado);
     raiz.style.setProperty('--p', `${lado}px`);
+    raiz.style.setProperty('--a', `${Math.round(lado * f)}px`);
+    raiz.style.setProperty('--v', `${vuelo}px`);
+    raiz.style.setProperty('--t', `${taco}px`);
   }
-  const pixeles = () => Math.min(1500, Math.ceil(lado * SOBRA * Math.min(devicePixelRatio || 1, 3)));
+  const pixeles = () => Math.min(1500, Math.ceil(lado * (2160 / 2100) * Math.min(devicePixelRatio || 1, 3)));
 
-  function hoja(n) {
-    if (!n) return null;
-    let h = hojas.get(n);
+  // ---- Páginas dibujadas ----
+  function hoja(m) {
+    if (!m || m > N) return null;
+    let h = hojas.get(m);
     const px = pixeles();
     if (h && Math.abs(h.px - px) < px * 0.12) return h.div;
-    const p = paginas[n - 1];
+    const p = paginas[m - 1];
     if (!h) {
       h = { div: document.createElement('div') };
       h.div.className = 'pagina';
       h.div.setAttribute('role', 'img');
-      h.div.setAttribute('aria-label', `Página ${n}. ${[p.leer.titulo, p.leer.sub, ...(p.leer.lineas || []).map((l) => l[1])].filter(Boolean).join('. ')}`);
-      hojas.set(n, h);
+      h.div.setAttribute('aria-label', [p.leer.titulo, p.leer.sub, ...(p.leer.lineas || []).map((l) => l[1])].filter(Boolean).join('. ') || 'Foto');
+      hojas.set(m, h);
     }
     h.px = px;
-    const canvas = document.createElement('canvas');
-    dibujarPagina(p, canvas, px).then(() => {
-      if (hojas.get(n) !== h || h.px !== px) { canvas.width = canvas.height = 0; return; }
-      const viejo = h.canvas;
-      h.canvas = canvas;
-      h.div.replaceChildren(canvas);
-      h.div.classList.add('lista');
-      if (viejo) viejo.width = viejo.height = 0;
-    }, () => { h.px = 0; }); // al volver a pasar por aquí se intenta otra vez
+    const pasada = (rapida, tam) => {
+      const canvas = document.createElement('canvas');
+      return dibujarPagina(p, canvas, tam, { rapida }).then(() => {
+        const sirve = hojas.get(m) === h && h.px === px && !(rapida && h.buena === px);
+        if (!sirve) { canvas.width = canvas.height = 0; return; }
+        const viejo = h.canvas;
+        h.canvas = canvas;
+        if (!rapida) h.buena = px;
+        h.div.replaceChildren(canvas);
+        h.div.classList.add('lista');
+        if (mover?.giro && (m === der(pareja(mover.lo)) || m === izq(pareja(mover.hi)))) tiras();
+        if (viejo) viejo.width = viejo.height = 0;
+      });
+    };
+    // Primero con la miniatura, que es inmediata; la buena la sustituye en cuanto está.
+    if (p.foto || p.fotos) pasada(true, Math.min(px, 700)).catch(() => {});
+    pasada(false, px).catch(() => { h.px = 0; });
     return h.div;
   }
-  // Solo se guardan las páginas cercanas; el resto devuelve su memoria.
-  function cercanas(v) {
-    for (const d of [0, 1, -1, ...(doble ? [] : [2])]) if (v + d >= 0 && v + d < vistas()) { hoja(izq(v + d)); hoja(der(v + d)); }
-    for (const [n, h] of hojas) {
-      if (Math.abs(vistaDe(n) - v) <= (doble ? 1 : 3)) continue;
-      hojas.delete(n);
+  function cercanas() {
+    for (const d of [0, 1, -1, 2, 3, -2]) hoja(n + d > 0 ? n + d : 0);
+    for (const [m, h] of hojas) {
+      if (Math.abs(m - n) <= 5) continue;
+      hojas.delete(m);
       h.div.remove();
       if (h.canvas) h.canvas.width = h.canvas.height = 0;
     }
   }
 
   const $ = (s) => raiz.querySelector(s);
-  const llenar = (s, n) => {
-    const d = hoja(n);
+  const llenar = (s, m) => {
+    const d = hoja(m);
     const hueco = $(s);
-    hueco.classList.toggle('vacio', !n);
+    hueco.classList.toggle('vacio', !m);
+    hueco.classList.toggle('dura', !!m && esTapa(m));
     if (d) { if (hueco.firstChild !== d || hueco.childNodes.length > 1) hueco.replaceChildren(d); } else hueco.replaceChildren();
   };
 
-  function pintar() {
+  // ---- Vista ----
+  const vista = (m) => {
+    const v = pareja(m);
+    const x = amplio() ? (v === 0 ? -0.5 : v === V ? 0.5 : 0) : esPar(m) ? 0.5 : -0.5;
+    return x * lado;
+  };
+  const escala = () => (entero && !apaisado ? (ancho - 22) / (2 * (lado + vuelo + taco)) : 1);
+  function mirar(x, suave = false) {
+    const t = $('.tomo');
+    t.classList.toggle('suave', suave && !quieto());
+    t.style.transform = `scale(${escala()}) translateX(${x}px)`;
+  }
+  // El taco de hojas adelgaza por un lado y engorda por el otro.
+  function grosor(v) {
+    const b = $('.bloque');
+    b.classList.toggle('sin-izq', v === 0);
+    b.classList.toggle('sin-der', v === V);
+    const k = (v - 1) / Math.max(1, V - 2);
+    b.style.setProperty('--ti', `${v > 1 ? 1 + (taco - 1) * k : 0}px`);
+    b.style.setProperty('--td', `${v < V - 1 ? 1 + (taco - 1) * (1 - Math.max(0, k)) : 0}px`);
+  }
+
+  function pintar(suave = false) {
+    const v = pareja(n);
     $('.giro').hidden = true;
-    llenar('.lado-izq', izq(vista));
-    llenar('.lado-der', der(vista));
-    centrar(vista);
-    cercanas(vista);
-    const n = primera(vista);
-    const fin = vista === vistas() - 1;
-    $('.libro-cuenta').textContent = doble && izq(vista) && der(vista) ? `${n}-${n + 1} de ${N}` : `${n} de ${N}`;
-    $('[data-ir="-1"]').disabled = vista === 0;
+    llenar('.lado-izq', izq(v));
+    llenar('.lado-der', der(v));
+    grosor(v);
+    mirar(vista(n), suave);
+    cercanas();
+    const fin = n === N;
+    const total = N - 4;
+    const [a, b] = [n - 2, n - 1];
+    $('.libro-cuenta').textContent = n === 1 || fin ? '' : amplio() ? (n === 2 ? `1 de ${total}` : n === N - 2 ? `${total} de ${total}` : `${a}-${b} de ${total}`) : `${a} de ${total}`;
+    $('[data-ir="-1"]').disabled = n === 1;
     const sig = $('[data-ir="1"]');
     if (sig.classList.toggle('al-principio', fin) !== !sig.firstElementChild) sig.innerHTML = fin ? esc(T.otra) : icono('flecha');
     sig.setAttribute('aria-label', fin ? T.principio : T.siguiente);
-    const { leer } = paginas[n - 1];
-    // En vertical la página se ve pequeña: lo que dicen las gatas se repite debajo, a tamaño de lectura.
-    $('.libro-leer').innerHTML = doble || cerrado ? '' : (leer.lineas || []).filter(([q]) => q).map(([q, t]) =>
-      `<p class="dice dice-${esc(q)}"><b>${q === 'zowe' ? 'Zowe' : 'Mawi'}</b> ${esc(t)}</p>`).join('')
-      || (vista === 0 ? `<p class="dice">${esc(T.pista)}</p>` : '');
+    const lupa = $('[data-entero]');
+    lupa.hidden = apaisado || n === 1 || fin;
+    lupa.textContent = entero ? T.cerca : T.entero;
   }
-  // Cerrado (o al final) solo se ve una tapa: se centra.
-  const centrar = (v, suave = false) => {
-    const m = $('.tomo');
-    m.classList.toggle('suave', suave && !quieto());
-    m.style.setProperty('--x', doble ? (v === 0 ? '-25%' : v === vistas() - 1 ? '25%' : '0%') : '0%');
-  };
 
-  // La hoja que gira lleva delante la derecha de `a` y detrás la izquierda de `b` (b = a + 1).
+  // ---- Pasar la hoja ----
+  // La hoja que gira lleva delante la página derecha de `lo` y detrás la izquierda de `hi`, cortadas en tiras para que se curve.
+  function tiras() {
+    const delante = der(pareja(mover.lo));
+    const detras = izq(pareja(mover.hi));
+    const cuantas = mover.dura ? 1 : PASOS;
+    const g = $('.giro');
+    g.classList.toggle('dura', mover.dura);
+    let caja = g;
+    let lista = g.tiras;
+    if (lista?.length !== cuantas) {
+      g.replaceChildren();
+      lista = g.tiras = [];
+      for (let i = 0; i < cuantas; i++) {
+        const t = document.createElement('div');
+        t.className = i ? 'tira' : 'tira primera';
+        t.style.width = i ? '100%' : `${100 / cuantas}%`;
+        for (const c of ['frente', 'dorso']) {
+          const cara = document.createElement('div');
+          cara.className = `cara ${c}`;
+          cara.append(document.createElement('canvas'));
+          t.append(cara);
+        }
+        caja.append(t);
+        lista.push(t);
+        caja = t;
+      }
+    }
+    lista.forEach((t, i) => {
+      [delante, detras].forEach((m, c) => {
+        const lienzo = t.children[c].firstChild;
+        const origen = hojas.get(m)?.canvas;
+        const x = lienzo.getContext('2d', { alpha: false });
+        if (!origen?.width) {
+          lienzo.width = lienzo.height = 8;
+          x.fillStyle = m && paginas[m - 1].tipo === 'cubierta' ? C.tapa : C.papel;
+          x.fillRect(0, 0, 8, 8);
+          return;
+        }
+        const k = origen.width / 2160;
+        // Cada tira lleva un poco de la siguiente (el píxel que la monta), para que no se vea la junta.
+        const mas = cuantas > 1 ? (2100 / lado) * k : 0;
+        const w = (2100 / cuantas) * k + mas;
+        lienzo.width = Math.ceil(w);
+        lienzo.height = Math.ceil(2700 * k);
+        x.drawImage(origen, (30 + (c ? cuantas - 1 - i : i) * (2100 / cuantas)) * k - (c ? mas : 0), 30 * k, w, 2700 * k, 0, 0, lienzo.width, lienzo.height);
+      });
+    });
+  }
+
   function empezar(dir) {
-    const a = dir > 0 ? vista : vista - 1;
-    if (a < 0 || a + 1 >= vistas()) return false;
-    mover = { a, b: a + 1, dir, k: dir > 0 ? 0 : 1 };
-    llenar('.lado-izq', izq(a));
-    llenar('.lado-der', der(a + 1));
-    llenar('.frente', der(a));
-    llenar('.dorso', izq(a + 1));
-    $('.dorso').classList.toggle('vacio', !izq(a + 1) && doble);
-    $('.giro').hidden = false;
+    const otra = vecina(dir);
+    if (!otra) return false;
+    const [lo, hi] = dir > 0 ? [n, otra] : [otra, n];
+    const [va, vb] = [pareja(lo), pareja(hi)];
+    mover = { lo, hi, dir, giro: va !== vb, k: dir > 0 ? 0 : 1, dura: va === 0 || vb === V };
+    $('.tomo').classList.remove('suave');
+    if (mover.giro) {
+      llenar('.lado-izq', izq(va));
+      llenar('.lado-der', der(vb));
+      hoja(der(va)); hoja(izq(vb));
+      grosor(dir > 0 ? Math.max(va, 1) : Math.min(vb, V - 1));
+      $('.bloque').classList.toggle('sin-izq', va === 0);
+      $('.bloque').classList.toggle('sin-der', vb === V);
+      tiras();
+      $('.giro').hidden = false;
+    }
     doblar(mover.k);
     return true;
   }
   function doblar(k) {
     mover.k = k;
-    const g = $('.giro');
-    g.style.transform = `rotateY(${-180 * k}deg)`;
-    g.style.setProperty('--s', Math.sin(Math.PI * k).toFixed(3));
+    mirar(vista(mover.lo) + (vista(mover.hi) - vista(mover.lo)) * k);
+    if (!mover.giro) return;
+    const { tiras: lista } = $('.giro');
+    const comba = mover.dura ? 0 : 64 * Math.sin(Math.PI * k);
+    const paso = lista.length > 1 ? comba / (lista.length - 1) : 0;
+    const base = 180 * k - comba / 2;
+    lista.forEach((t, i) => {
+      t.style.transform = `rotateY(${-(i ? paso : base)}deg)`;
+      // La sombra cambia poco a poco a lo ancho de cada tira: así no se ven los cortes
+      const sombra = (j) => (Math.sin((Math.min(180, Math.max(0, base + paso * j)) * Math.PI) / 180) * 0.34).toFixed(3);
+      t.style.setProperty('--s', sombra(i - 0.5));
+      t.style.setProperty('--z', sombra(i + 0.5));
+    });
+    $('.tomo').style.setProperty('--sombra', Math.sin(Math.PI * k).toFixed(3));
   }
-  function acabar(hasta) {
+  function acabar(hasta, ritmo = 1) {
     const m = mover;
     return new Promise((ok) => {
       const desde = m.k;
-      const dura = Math.max(120, 620 * Math.abs(hasta - desde));
+      const dura = Math.max(140, (m.dura ? 900 : m.giro ? 640 : 330) * ritmo * Math.abs(hasta - desde));
       const t0 = performance.now();
-      centrar(hasta ? m.b : m.a, true);
+      let cuadro;
       const fin = () => {
         cancelAnimationFrame(cuadro);
         animando = null;
         mover = null;
-        vista = hasta ? m.b : m.a;
+        n = hasta ? m.hi : m.lo;
+        $('.tomo').style.setProperty('--sombra', 0);
         pintar();
         ok();
       };
-      let cuadro = requestAnimationFrame(function paso(t) {
+      cuadro = requestAnimationFrame(function paso(t) {
         const k = Math.min(1, Math.max(0, (t - t0) / dura));
         if (k >= 1 || !vivo()) return fin();
         const s = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2;
@@ -1043,29 +1092,51 @@ function crearLector(raiz, paginas, vivo) {
     });
   }
   async function ir(dir) {
-    if (animando) animando(); // con prisa: se da por pasada la anterior
-    if (dir > 0 && vista === vistas() - 1) return fundir(0);
-    if (quieto()) return vista + dir >= 0 && fundir(vista + dir);
+    const prisa = !!animando;
+    if (prisa) animando(); // se da por pasada la anterior
+    if (dir > 0 && n === N) return prisa ? undefined : fundir(1); // que un toque de más no la devuelva al principio
+    if (!vecina(dir)) return;
+    if (quieto()) return fundir(vecina(dir));
     if (empezar(dir)) await acabar(dir > 0 ? 1 : 0);
   }
-  function fundir(v) {
-    vista = v;
+  function fundir(m) {
+    n = m;
     pintar();
-    const t = $('.tomo');
+    const t = $('.escena');
     t.classList.remove('funde');
     void t.offsetWidth;
     t.classList.add('funde');
   }
+  function alejar(si, m = n) {
+    if (apaisado || n === 1 || n === N) return;
+    animando?.();
+    entero = si;
+    n = ajustada(m);
+    pintar(true);
+  }
 
-  function abrir() {
+  // La tapa se abre con el libro entero a la vista y luego la vista se acerca a la primera página.
+  async function abrir() {
     if (!cerrado) return;
     cerrado = false;
     actualizar((e) => { e.libroAbierto = Date.now(); });
     raiz.classList.remove('cerrado');
     $('.libro-frase')?.remove();
     medir();
-    pintar();
-    ir(1);
+    entero = !apaisado;
+    pintar(true);
+    if (!quieto()) await espera(420);
+    if (!vivo()) return;
+    await ir(1);
+    if (!vivo() || apaisado) return;
+    if (!quieto()) await espera(650);
+    if (vivo() && entero && n === 2 && !mover) { alejar(false, 3); avisarGesto(); }
+  }
+  function avisarGesto() {
+    const a = $('.libro-pista');
+    a.textContent = T.pista;
+    a.classList.add('ve');
+    setTimeout(() => a.classList.remove('ve'), 5200);
   }
 
   function gestos() {
@@ -1080,12 +1151,15 @@ function crearLector(raiz, paginas, vivo) {
       if (!t || ev.pointerId !== t.id || cerrado || quieto()) return;
       const dx = ev.clientX - t.x;
       if (!t.dir) {
-        if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(ev.clientY - t.y)) return;
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(ev.clientY - t.y)) return;
         if (!empezar(dx < 0 ? 1 : -1)) { t = null; return; }
         t.dir = mover.dir;
+        t.x = ev.clientX; // para que no pegue un salto al arrancar
         try { escena.setPointerCapture(ev.pointerId); } catch {}
+        return;
       }
-      const k = Math.min(1, Math.max(0, (-dx * t.dir) / (lado * (doble ? 1.5 : 0.95))));
+      const largo = lado * escala() * (mover.giro ? (amplio() ? 1.6 : 0.95) : 0.95);
+      const k = Math.min(1, Math.max(0, (-dx * t.dir) / largo));
       doblar(t.dir > 0 ? k : 1 - k);
     });
     const soltar = (ev, cancela) => {
@@ -1095,15 +1169,15 @@ function crearLector(raiz, paginas, vivo) {
       const dx = ev.clientX - s.x;
       if (s.dir) {
         const andado = s.dir > 0 ? mover.k : 1 - mover.k;
-        const rapido = (-dx * s.dir) / Math.max(1, ev.timeStamp - s.hora) > 0.35;
-        const pasa = !cancela && (andado > 0.32 || rapido);
+        const rapido = (-dx * s.dir) / Math.max(1, ev.timeStamp - s.hora) > 0.3;
+        const pasa = !cancela && (andado > 0.28 || rapido);
         acabar(pasa === s.dir > 0 ? 1 : 0);
       } else if (!cancela && Math.hypot(dx, ev.clientY - s.y) < 12) {
         if (cerrado) return abrir();
-        const caja = $('.tomo').getBoundingClientRect();
-        const x = (ev.clientX - caja.left) / caja.width;
-        if (x > 0.62 && vista < vistas() - 1) ir(1);
-        else if (x < 0.38) ir(-1);
+        const x = ev.clientX / document.documentElement.clientWidth;
+        if (entero && !apaisado && n !== 1 && n !== N) return alejar(false, x < 0.5 ? n : n + 1); // tocar una página la acerca
+        if (x > (apaisado ? 0.5 : 0.7)) { if (n < N) ir(1); } else if (x < (apaisado ? 0.5 : 0.3)) ir(-1);
+        else alejar(true);
       } else if (!cancela && quieto() && !cerrado && Math.abs(dx) > 40) ir(dx < 0 ? 1 : -1);
     };
     escena.addEventListener('pointerup', (ev) => soltar(ev, false));
@@ -1114,7 +1188,7 @@ function crearLector(raiz, paginas, vivo) {
     if (!vivo()) return removeEventListener('keydown', alTeclear);
     if (document.querySelector('dialog[open]') || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     if (cerrado) { if (ev.key === 'ArrowRight') abrir(); return; }
-    if (ev.key === 'ArrowRight' && vista < vistas() - 1) ir(1);
+    if (ev.key === 'ArrowRight' && n < N) ir(1);
     else if (ev.key === 'ArrowLeft') ir(-1);
   };
   let reloj;
@@ -1122,37 +1196,38 @@ function crearLector(raiz, paginas, vivo) {
     clearTimeout(reloj);
     reloj = setTimeout(() => {
       if (!vivo()) return removeEventListener('resize', alCambiar);
-      const n = primera(vista);
-      const antes = [doble, lado].join();
-      const era = doble;
+      const antes = [apaisado, lado].join();
+      const era = apaisado;
       medir();
-      if ([doble, lado].join() === antes) return;
-      if (era !== doble) { animando?.(); mover = null; }
-      vista = vistaDe(n);
+      if ([apaisado, lado].join() === antes) return;
+      if (era !== apaisado) { animando?.(); mover = null; if (apaisado) entero = false; }
+      n = ajustada(n);
       pintar();
     }, 160);
   };
 
   return {
     // Dibuja ya las primeras páginas mientras hablan las gatas.
-    adelantar(n) { medir(); for (let i = 1; i <= Math.min(N, n + 1); i++) hoja(i); },
+    adelantar(m) { medir(); for (let i = 1; i <= Math.min(N, m + 2); i++) hoja(i); },
     montar({ frase }) {
       medir();
       raiz.classList.add('cerrado');
       raiz.innerHTML = `
         <p class="titulo libro-frase" aria-live="polite">${esc(frase)}</p>
         <div class="escena"><div class="tomo">
+          <div class="bloque" aria-hidden="true"><i class="tapa-izq"></i><i class="tapa-der"></i><i class="taco-izq"></i><i class="taco-der"></i></div>
           <div class="lado lado-izq"></div><div class="lado lado-der"></div>
-          <div class="giro" hidden><div class="cara frente"></div><div class="cara dorso"></div></div>
+          <div class="giro" aria-hidden="true" hidden></div>
         </div></div>
-        <div class="libro-leer" aria-live="polite"></div>
+        <p class="libro-pista" aria-live="polite"></p>
         <button type="button" class="btn libro-abrir">${esc(T.abrir)}</button>
         <div class="libro-mandos">
           <button type="button" class="btn sec mini vuelta" data-ir="-1" aria-label="${T.anterior}">${icono('flecha')}</button>
-          <span class="libro-cuenta" aria-live="polite"></span>
+          <span class="libro-centro"><span class="libro-cuenta" aria-live="polite"></span><button type="button" class="libro-lupa" data-entero></button></span>
           <button type="button" class="btn sec mini" data-ir="1" aria-label="${T.siguiente}">${icono('flecha')}</button>
         </div>`;
       raiz.querySelectorAll('[data-ir]').forEach((b) => { b.onclick = () => ir(Number(b.dataset.ir)); });
+      $('[data-entero]').onclick = () => alejar(!entero);
       $('.libro-abrir').onclick = abrir;
       gestos();
       addEventListener('keydown', alTeclear);

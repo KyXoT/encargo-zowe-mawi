@@ -1,8 +1,8 @@
 // Sin red después de la primera carga. Sube VERSION al publicar cambios.
-const VERSION = 'encargo-v4';
+const VERSION = 'encargo-v5';
 const FUENTES = 'encargo-fuentes-v1';
 // La misma URL que en index.html.
-const HOJA = 'https://fonts.googleapis.com/css2?family=Young+Serif&family=Nunito:wght@400;700;800&display=swap';
+const HOJA = 'https://fonts.googleapis.com/css2?family=Anton&family=Young+Serif&family=Nunito:wght@400;700;800&display=swap';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilo.css', 'css/libro.css',
   ...['app', 'estado', 'fotos', 'secreto', 'arte', 'mapa', 'historia', 'subida', 'libro', 'exportar'].map((n) => `js/${n}.js`),
