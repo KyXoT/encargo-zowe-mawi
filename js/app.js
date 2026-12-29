@@ -1,12 +1,12 @@
 // Motor: pinta en <main id="app"> la pantalla que toca según el estado. Todo lo que hay que recordar vive en el estado
 // (incluido `ui`, el punto exacto dentro de cada fase), así que recargar o bloquear el móvil no pierde nada.
-import { cargar, get, actualizar, guardarFoto, leerFoto, borrarFoto } from './estado.js';
+import { cargar, get, actualizar } from './estado.js';
 import { RETO_CERO, PARADAS, CARTAS, VALOR_CARTAS, TEXTOS as T } from './historia.js';
 import {
-  prepararFoto, elegirFotos, progreso, buscarReto, esCarta, paradaHecha, siguienteParada,
+  progreso, buscarReto, esCarta, paradaHecha, siguienteParada,
   valorDe, puntosCartas, faltanPuntos, avanzar, sellar, cambiarCarta,
 } from './fotos.js';
-import { gata, icono, sello, fiesta } from './arte.js';
+import { gata, icono, medalla, sello, fiesta, caricias, ruta as img } from './arte.js';
 import { svgMapa } from './mapa.js';
 import { montarSecreto } from './secreto.js';
 
@@ -21,9 +21,15 @@ const p = (texto, clase = 'texto') => `<p class="${clase}">${esc(texto)}</p>`;
 const pie = (...botones) => `<div class="pie">${botones.join('')}</div>`;
 const corazon = `<span class="corazon" data-secreto aria-hidden="true">${icono('corazon')}</span>`;
 // Habla la gata a la que el texto no nombra: Mawi cuenta lo de Zowe y al revés.
-const dice = (texto, quien = texto.includes('Zowe') ? 'mawi' : 'zowe') =>
-  `<div class="bocadillo ${quien}">${gata(quien)}<p>${esc(texto)}</p></div>`;
-const marcoFoto = (retoId, alt) => `<div class="foto" data-foto="${retoId}" data-alt="${esc(alt)}" hidden></div>`;
+const dice = (texto, { quien = texto.includes('Zowe') ? 'mawi' : 'zowe', pose = quien } = {}) =>
+  `<div class="bocadillo ${quien}">${gata(pose)}<p><b>${quien === 'zowe' ? 'Zowe' : 'Mawi'}</b>${esc(texto)}</p></div>`;
+// Lámina a todo lo ancho con el título encima.
+const ESCENAS = {
+  'muneco-inicio': 'muneco', arenal: 'arenal', 'plaza-mayor': 'mayor', sol: 'sol', metropolis: 'metropolis',
+  'gran-via': 'granvia', callao: 'callao', 'muneco-final': 'muneco',
+};
+const lamina = (escena, titulo, sub = '') => `<figure class="lamina"><img src="${img(`e-${escena}`)}" alt="" width="1080" height="810">
+    <figcaption>${sub ? `<span>${esc(sub)}</span>` : ''}${h1(titulo)}</figcaption></figure>`;
 const puntos = (n) => `${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
 function cabecera(e) {
@@ -31,7 +37,7 @@ function cabecera(e) {
   const { hechos, total } = progreso(e);
   const marcador = e.ui?.perdonadas ? '' : `${puntosCartas(e)}/${VALOR_CARTAS}`;
   return `<header class="barra">${corazon}<span class="progreso">${esc(T.ruta.progreso(hechos, total))}<progress max="${total}" value="${hechos}" aria-hidden="true"></progress></span>
-    <button type="button" class="btn sec mini" data-hacer="verCartas" aria-label="${esc(T.ruta.cartasTitulo)}: ${puntosCartas(e)} de ${puntos(VALOR_CARTAS)}">${icono(e.ui?.perdonadas ? 'check' : 'salchicha')}<span>${marcador}</span></button></header>`;
+    <button type="button" class="btn sec mini" data-hacer="verCartas" aria-label="${esc(T.ruta.cartasTitulo)}: ${puntosCartas(e)} de ${puntos(VALOR_CARTAS)}">${e.ui?.perdonadas ? icono('check') : medalla('salchicha')}<span>${marcador}</span></button></header>`;
 }
 
 const mapa = (e) => {
@@ -43,53 +49,42 @@ const mapa = (e) => {
   })}</div>`;
 };
 
-// Encargo completo: lo que piden, el truco y los botones de foto.
+// Encargo completo: lo que piden, el truco y el botón para darlo por hecho. Las fotos se quedan en la cámara hasta el final.
 function tarjetaReto(e, reto, { extra = '' } = {}) {
   const hecho = e.sellos[reto.id];
-  return `<section class="tarjeta" aria-labelledby="t-${reto.id}">
-    ${icono(reto.id)}<h2 class="titulo" id="t-${reto.id}">${esc(reto.titulo)}</h2>
-    ${reto.valor ? p(puntos(reto.valor), 'nota') : ''}
-    ${reto.juntos ? `<p class="nota"><strong>Foto juntos: salís los dos</strong></p>` : ''}
-    ${p(reto.encargo)}
-    ${hecho ? p(reto.sello, 'nota') : p(`Truco: ${reto.truco}`, 'nota')}
-    ${extra}
-    ${hecho ? marcoFoto(reto.id, reto.titulo) : ''}
-    ${botonesFoto(reto.id, hecho)}
+  return `<section class="tarjeta reto ${hecho ? 'hecho' : ''}" aria-labelledby="t-${reto.id}">
+    <div class="cabeza">${medalla(reto.id)}<div><h2 class="titulo" id="t-${reto.id}">${esc(reto.titulo)}</h2>
+      ${reto.valor ? `<span class="chapa">${puntos(reto.valor)}</span>` : ''}${reto.juntos ? '<span class="chapa roja">Foto juntos</span>' : ''}</div>${hecho ? `<span class="visto">${icono('check')}</span>` : ''}</div>
+    ${hecho ? p(reto.sello) : `${p(reto.encargo)}<details class="truco"><summary>Un truco para la foto</summary><p>${esc(reto.truco)}</p></details>${extra}
+    ${boton('hecha', T.ruta.botonHecha, { id: reto.id, icon: 'camara' })}`}
+    ${hecho ? boton('deshacer', T.ruta.botonDeshacer, { id: reto.id, clase: 'texto-solo' }) : ''}
   </section>`;
 }
-const botonesFoto = (id, hecho) =>
-  boton('camara', hecho ? T.ruta.botonRepetir : T.ruta.botonFoto, { id, icon: 'camara', clase: hecho ? 'sec' : '' })
-  + boton('galeria', 'Elegirla de la galería', { id, clase: 'sec mini' });
 
 // ---- Pantallas ----
 function portada() {
-  const nombre = T.app.nombre.replace(/\s*Zowe y Mawi\s*$/, '');
-  return `${gata('juntas')}
-    <h1 class="titulo" tabindex="-1" style="outline:none;text-align:center" aria-label="${esc(T.app.nombre)}">${esc(nombre)}<img src="img/titulo.png" alt="" style="display:block;width:min(78vw,320px);height:auto;margin:4px auto 0"></h1>
-    ${p(T.app.subtitulo, 'nota')}
-    ${p(T.portada.entradilla)}
-    <div style="display:flex;justify-content:center">${corazon}</div>
-    ${pie(boton('empezar', T.portada.boton))}`;
+  return `<div class="ventana" aria-hidden="true"><img src="${img('ventana')}" alt="" width="756" height="1344"><img class="parpados" src="${img('ventana-cierra')}" alt="" width="310" height="160"></div>
+    <div class="cubierta"><h1 class="titulo" tabindex="-1" aria-label="${esc(T.app.nombre)}"><small>El encargo de</small>Zowe y Mawi</h1></div>
+    <div class="pie">${p(T.portada.entradilla)}${boton('empezar', T.portada.boton)}</div>${corazon}`;
 }
 
 function prologo(e) {
   const paso = e.ui?.paso || 0;
   const frase = T.prologo[paso];
   if (frase) {
-    const juntas = frase.gata === 'juntas';
-    return `${cabecera(e)}${juntas ? gata('juntas') : ''}
-      <div class="bocadillo ${juntas ? '' : frase.gata}" style="margin-block:auto">${juntas ? '' : gata(frase.gata)}
-        <h1 tabindex="-1" style="outline:none;font-weight:700;font-size:21px">${esc(frase.texto)}</h1></div>
-      ${pie(boton('seguirPrologo', 'Seguir', { icon: 'flecha' }))}`;
+    const nombre = { zowe: 'Zowe', mawi: 'Mawi', juntas: 'Mawi y Zowe' }[frase.gata];
+    return `${cabecera(e)}<div class="charla ${frase.gata}">
+        <div class="globo"><b>${nombre}</b><h1 tabindex="-1">${esc(frase.texto)}</h1></div>${gata(frase.pose || frase.gata)}</div>
+      ${pie(`<div class="pasos" aria-hidden="true">${T.prologo.map((_, i) => `<i class="${i === paso ? 'aqui' : i < paso ? 'visto' : ''}"></i>`).join('')}</div>`, boton('seguirPrologo', 'Seguir', { icon: 'flecha' }))}`;
   }
   const hecho = e.sellos[RETO_CERO.id];
-  return `${cabecera(e)}${h1('Encargo de prueba')}${gata('juntas')}${tarjetaReto(e, RETO_CERO)}
+  return `${cabecera(e)}${h1('Encargo de prueba')}${gata('mawi-acecha', { clase: 'media' })}${tarjetaReto(e, RETO_CERO)}
     ${hecho ? pie(boton('seguirSello', 'Seguir', { id: RETO_CERO.id, icon: 'flecha' })) : ''}`;
 }
 
 const carta = (c, { accion, elegida = false, pulsable = true }) => `
   <button type="button" class="carta ${elegida ? 'elegida' : ''}" data-hacer="${accion}" data-id="${c.id}" ${pulsable ? `aria-pressed="${elegida}"` : ''}>
-    ${icono(c.id)}<strong>${esc(c.titulo)}</strong><span>${esc(c.encargo)}</span><small>${puntos(c.valor)}</small></button>`;
+    ${medalla(c.id)}<span><strong>${esc(c.titulo)}</strong>${esc(c.encargo)}<small>${puntos(c.valor)}</small></span></button>`;
 
 function viaje(e) {
   const faltan = Math.max(0, VALOR_CARTAS - valorDe(e.cartas));
@@ -99,7 +94,7 @@ function viaje(e) {
       <div class="pie"><p class="nota">${esc(T.cartas.faltan(faltan))}</p>
         <button type="button" class="btn" data-hacer="cartasListas" ${faltan ? 'disabled' : ''}>${esc(T.cartas.boton)}</button></div>`;
   }
-  return `${cabecera(e)}${h1(T.viaje.titulo)}${gata('juntas')}${p(T.viaje.texto)}
+  return `${cabecera(e)}${h1(T.viaje.titulo)}<div class="aire">${gata('juntas-duermen')}</div>${p(T.viaje.texto)}
     ${pie(boton('aparcado', T.viaje.boton), boton('volverACartas', 'Cambiar los encargos', { clase: 'sec mini' }))}`;
 }
 
@@ -112,6 +107,9 @@ function ruta(e) {
   return e.llegada ? enParada(e, parada) : pista(e, parada);
 }
 
+// Alguna pista con otra postura, para que no estén siempre sentadas.
+const POSE_PISTA = { arenal: { pose: 'mawi-acecha' }, 'gran-via': { pose: 'zowe-manta' }, metropolis: { pose: 'mawi-salta' } };
+
 function pista(e, parada) {
   const enRuta = PARADAS.filter((x) => !e.saltadas.includes(x.id));
   // Con el atajo, a Callao se llega por otra calle.
@@ -119,19 +117,17 @@ function pista(e, parada) {
   const facil = (atajo && T.ruta.pistaAtajo) || parada.pistaFacil;
   return `${cabecera(e)}${h1(e.parada === 0 ? 'Primera pista' : 'Siguiente pista')}
     ${p(`Parada ${enRuta.indexOf(parada) + 1} de ${enRuta.length}`, 'nota')}
-    ${dice(parada.pista)}
-    ${e.ui?.facil ? `<div class="tarjeta" id="facil">${p(facil)}</div>` : ''}
+    ${dice(parada.pista, POSE_PISTA[parada.id])}
+    ${e.ui?.facil ? `<div class="tarjeta facil" id="facil">${p(facil)}</div>` : ''}
     ${mapa(e)}
     ${pie(boton('llegar', T.ruta.botonLlegar), e.ui?.facil ? '' : boton('pista', T.ruta.botonPista, { clase: 'sec', icon: 'pista' }))}`;
 }
 
 function enParada(e, parada) {
-  const antes = parada.retos.some((r) => r.id === 'despues') && e.sellos.antes?.fotoId
-    ? `${p('Así posasteis en el antes. Repetidla:', 'nota')}${marcoFoto('antes', 'La foto del antes, para repetir la pose')}` : '';
-  return `${cabecera(e)}${h1(parada.nombre)}
+  return `${cabecera(e)}${lamina(ESCENAS[parada.id], parada.nombre, `Parada ${PARADAS.filter((x) => !e.saltadas.includes(x.id)).indexOf(parada) + 1}`)}
     ${dice(parada.llegada)}
-    ${p(T.ruta.aviso, 'nota')}
-    ${parada.retos.map((r) => tarjetaReto(e, r, { extra: r.id === 'despues' ? antes : '' })).join('')}
+    ${paradaHecha(e, parada) ? '' : p(T.ruta.aviso, 'nota')}
+    ${parada.retos.map((r) => tarjetaReto(e, r)).join('')}
     ${boton('verMapa', T.ruta.mapa, { clase: 'sec mini', icon: 'mapa' })}
     ${paradaHecha(e, parada) ? pie(boton('siguiente', siguienteParada(e) < 0 ? 'Terminar la ruta' : T.ruta.botonSiguiente, { icon: 'flecha' })) : ''}`;
 }
@@ -158,8 +154,8 @@ function vistaCartas(e) {
     ${pie(boton('volver', 'Volver a la ruta', { clase: 'sec' }))}`;
 }
 
-const final = (e) => `${cabecera(e)}${h1(T.final.titulo)}${gata('juntas')}
-  ${faltanPuntos(e) ? `${dice(T.final.perdon, 'mawi')}` : ''}
+const final = (e) => `${cabecera(e)}${h1(T.final.titulo)}${gata('juntas-fiesta', { clase: 'salta' })}
+  ${faltanPuntos(e) ? dice(T.final.perdon) : ''}
   ${p(T.final.texto)}${mapa(e)}${pie(boton('terminar', T.final.boton))}`;
 
 function selloPuesto(e, reto) {
@@ -167,12 +163,14 @@ function selloPuesto(e, reto) {
   const ultimoDeParada = e.fase === 'ruta' && !esCarta(reto.id) && paradaHecha(e, parada);
   const texto = esCarta(reto.id) ? 'Volver a la ruta'
     : ultimoDeParada && siguienteParada(e) >= 0 ? T.ruta.botonSiguiente : 'Seguir';
-  return `${cabecera(e)}${h1(reto.titulo)}
-    ${marcoFoto(reto.id, reto.titulo)}
-    ${sello('Conseguida')}
-    ${dice(reto.sello)}
-    ${pie(boton('seguirSello', texto, { id: reto.id, icon: 'flecha' }), boton('camara', T.ruta.botonRepetir, { id: reto.id, clase: 'sec mini', icon: 'camara' }))}`;
+  return `${cabecera(e)}${sello(reto.id)}${h1(reto.titulo)}
+    ${dice(reto.sello, POSE_SELLO[reto.id])}
+    ${pie(boton('seguirSello', texto, { id: reto.id, icon: 'flecha' }), boton('deshacer', T.ruta.botonDeshacer, { id: reto.id, clase: 'texto-solo' }))}`;
 }
+const POSE_SELLO = {
+  corazon: { pose: 'zowe-corazon' }, 'selfi-sol': { pose: 'zowe-corazon' }, antes: { pose: 'zowe-manta' }, copo: { pose: 'mawi-salta' },
+  sombras: { pose: 'mawi-acecha' }, gorro: { pose: 'mawi-bola' }, castanas: { pose: 'zowe-manta' }, despues: { pose: 'zowe-estira' },
+};
 
 // ---- Pintar ----
 const PANTALLAS = { portada, prologo, viaje, ruta };
@@ -198,7 +196,6 @@ function pintar({ quieto = false } = {}) {
   if (MODULOS[e.fase]) return pintarModulo(e, mio);
   const reto = e.ui?.sello && e.sellos[e.ui.sello] && buscarReto(e.ui.sello);
   app.innerHTML = reto ? selloPuesto(e, reto) : PANTALLAS[e.fase](e);
-  ponerFotos(e, mio);
 
   if (e.fase === 'ruta') {
     const { hechos, total } = progreso(e);
@@ -229,19 +226,6 @@ async function pintarModulo(e, mio) {
   }
 }
 
-async function ponerFotos(e, mio) {
-  for (const marco of app.querySelectorAll('[data-foto]')) {
-    const foto = await leerFoto(e.sellos[marco.dataset.foto]?.fotoId).catch(() => null);
-    if (mio !== turno) return;
-    if (!foto?.mini) continue;
-    const img = new Image();
-    img.src = foto.mini;
-    img.alt = marco.dataset.alt;
-    marco.replaceChildren(img);
-    marco.hidden = false;
-  }
-}
-
 function ir(cambio, opciones) {
   actualizar((e) => { e.ui ??= {}; cambio(e); });
   pintar(opciones);
@@ -250,60 +234,13 @@ function ir(cambio, opciones) {
 let reloj;
 function avisar(texto) {
   const el = document.getElementById('aviso');
-  el.style.cssText = 'position:fixed;z-index:50;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));padding:14px 16px;'
-    + 'background:var(--papel);color:var(--linea);border:3px solid var(--linea);border-radius:16px;font-size:17px;font-weight:700';
+  el.className = 'aviso';
   el.textContent = texto;
   el.hidden = false;
-  const quitar = () => { el.hidden = true; el.style.display = 'none'; el.textContent = ''; };
+  const quitar = () => { el.hidden = true; el.textContent = ''; };
   el.onclick = quitar;
   clearTimeout(reloj);
   reloj = setTimeout(quitar, 9000);
-}
-
-// ---- Foto y sello ----
-const conLimite = (promesa, ms) => Promise.race([
-  promesa, new Promise((_, mal) => { setTimeout(() => mal(new Error('tarda demasiado')), ms); })]);
-
-let ocupada = false;
-async function hacerFoto(retoId, camara) {
-  if (ocupada) return;
-  const [file] = await elegirFotos({ camara }); // debe abrirse dentro del toque
-  if (!file || ocupada) return;
-  ocupada = true;
-  app.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-  const pulsado = app.querySelector(`[data-hacer="${camara ? 'camara' : 'galeria'}"][data-id="${retoId}"] span`);
-  if (pulsado) pulsado.textContent = 'Guardando la foto…';
-
-  const previo = get().sellos[retoId];
-  let foto = null;
-  let fotoId = null;
-  let problema = '';
-  try {
-    foto = await conLimite(prepararFoto(file), 25000);
-    try {
-      fotoId = await conLimite(guardarFoto({ ...foto, tipo: 'sello', retoId }), 20000);
-    } catch (error) {
-      console.error(error);
-      problema = error?.name === 'QuotaExceededError' ? T.errores.espacio : T.errores.generico;
-    }
-  } catch (error) {
-    console.error(error);
-    problema = T.errores.foto;
-  }
-  // El reto se sella pase lo que pase. Si una repetición falla, se queda la foto que había.
-  const conserva = !fotoId && previo?.fotoId;
-  const ahora = Date.now();
-  const { inicio } = get();
-  // Una foto de la galería cuenta a su hora solo si es de esta ruta.
-  const ts = !camara && foto && inicio && foto.ts >= inicio && foto.ts <= ahora ? foto.ts : ahora;
-  ocupada = false;
-  ir((e) => {
-    sellar(e, retoId, conserva ? previo : { ts, fotoId });
-    e.ui.sello = retoId;
-  });
-  if (problema) avisar(problema);
-  else fiesta(app);
-  if (fotoId && previo?.fotoId) borrarFoto(previo.fotoId).catch(() => {});
 }
 
 // ---- Acciones de los botones ----
@@ -336,8 +273,11 @@ const ACCIONES = {
     else e.cartas.push(id);
     delete e.ui.cambiando;
   }),
-  camara: (id) => hacerFoto(id, true),
-  galeria: (id) => hacerFoto(id, false),
+  hecha: (id) => {
+    ir((e) => { sellar(e, id, { ts: Date.now() }); e.ui.sello = id; });
+    fiesta(document.body);
+  },
+  deshacer: (id) => ir((e) => { delete e.sellos[id]; delete e.ui.sello; }),
   seguirSello: (id) => ir((e) => {
     delete e.ui.sello;
     if (id === RETO_CERO.id) { e.fase = 'viaje'; e.ui = {}; }
@@ -356,4 +296,11 @@ app.addEventListener('click', (ev) => {
 cargar();
 montarSecreto({ repintar: () => pintar(), avisar });
 pintar();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+caricias(app);
+if ('serviceWorker' in navigator) {
+  const habia = navigator.serviceWorker.controller;
+  // Versión nueva: se recarga sola, salvo si se están eligiendo las fotos. La partida está guardada.
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !MODULOS[get().fase]) location.reload(); });
+  const registrar = () => navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (document.readyState === 'complete') registrar(); else addEventListener('load', registrar);
+}

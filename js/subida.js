@@ -2,7 +2,7 @@
 import { get, actualizar, guardarFoto, listarFotos, asignarFoto } from './estado.js';
 import { prepararFoto, elegirFotos, retosActivos } from './fotos.js';
 import { TEXTOS, RETO_CERO } from './historia.js';
-import { gata, icono } from './arte.js';
+import { gata, medalla } from './arte.js';
 
 // ---- Reparto (función pura) ----
 const MIN = 60000;
@@ -94,7 +94,6 @@ export function repartir(fotos, retos, fijas = {}) {
 // ---- Pantalla ----
 const T = TEXTOS.subida;
 const PROPIOS = {
-  sinSubir: 'Seguir con las del móvil',
   mas: 'Añadir más fotos',
   delMovil: 'La del móvil',
   puesta: 'Está puesta aquí',
@@ -141,10 +140,8 @@ export async function montarSubida(el, { alTerminar } = {}) {
       </div>
       <div class="pie">
         <button type="button" class="btn" data-elegir>${esc(T.elegir)}</button>
-        <button type="button" class="btn sec" data-seguir>${esc(PROPIOS.sinSubir)}</button>
       </div>`;
     $('[data-elegir]').onclick = elegir;
-    $('[data-seguir]').onclick = revision;
   }
 
   async function elegir() {
@@ -155,7 +152,7 @@ export async function montarSubida(el, { alTerminar } = {}) {
   async function procesar(ficheros) {
     raiz.innerHTML = `
       <div class="subida-proceso">
-        ${gata('mawi')}
+        ${gata('mawi-bola')}
         <p class="texto" role="status" data-cuenta></p>
         <div class="subida-progreso" role="progressbar" aria-valuemin="0" aria-valuemax="${ficheros.length}"><i></i></div>
         <img class="subida-ultima" alt="" hidden>
@@ -214,7 +211,7 @@ export async function montarSubida(el, { alTerminar } = {}) {
         <ul class="subida-rejilla">${retos.map((r) => {
           const f = fotoDe(r.id);
           return `<li><button type="button" class="subida-reto${f ? '' : ' vacio'}" data-reto="${esc(r.id)}">
-            <span class="subida-marco">${f ? `<img src="${esc(f.mini)}" alt="" loading="lazy">` : `${icono(r.id) || ''}<em>${esc(T.sinFoto)}</em>`}</span>
+            <span class="subida-marco">${f ? `<img src="${esc(f.mini)}" alt="" loading="lazy">` : `${medalla(r.id)}<em>${esc(T.sinFoto)}</em>`}</span>
             <b>${esc(r.titulo)}</b></button></li>`;
         }).join('')}</ul>
         ${sobran.length ? `<h2 class="titulo subida-sub">${esc(T.descartes)}</h2>

@@ -1,14 +1,13 @@
 // Sin red después de la primera carga. Sube VERSION al publicar cambios.
-const VERSION = 'encargo-v2';
+const VERSION = 'encargo-v3';
 const FUENTES = 'encargo-fuentes-v1';
-const PLAZO = 2500;
-let lentaHasta = 0; // con mala cobertura no se espera el plazo entero en cada fichero
 // La misma URL que en index.html.
-const HOJA = 'https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Nunito:wght@400;700;800&display=swap';
+const HOJA = 'https://fonts.googleapis.com/css2?family=Young+Serif&family=Nunito:wght@400;700;800&display=swap';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilo.css', 'css/libro.css',
   ...['app', 'estado', 'fotos', 'secreto', 'arte', 'mapa', 'historia', 'subida', 'libro', 'exportar'].map((n) => `js/${n}.js`),
-  ...['zowe', 'mawi', 'juntas', 'titulo', 'corazon', 'icono-180', 'icono-192', 'icono-512'].map((n) => `img/${n}.png`),
+  ...['icono-180', 'icono-192', 'icono-512'].map((n) => `img/${n}.png`),
+  ...'cara-mawi cara-zowe e-arenal e-callao e-granvia e-libro e-mayor e-metropolis e-muneco e-sol juntas juntas-cierra juntas-duermen juntas-fiesta m-angeles m-antes m-arbol m-castanas m-chofer m-churros m-copo m-corazon m-feo m-gato m-gorro m-raton m-reflejo m-reyes m-salchicha m-selfi-sol m-silueta m-sombras mawi mawi-acecha mawi-bola mawi-cierra mawi-duerme mawi-habla mawi-salta plano ventana ventana-cierra zowe zowe-cierra zowe-corazon zowe-duerme zowe-estira zowe-manta zowe-mira'.split(' ').map((n) => `img/${n}.webp`),
 ];
 
 // Guardar nunca debe romper una respuesta (disco lleno, etc.).
@@ -43,7 +42,8 @@ async function precargarFuentes() {
 async function precargar() {
   await Promise.allSettled([
     ...ARCHIVOS.map(async (ruta) => {
-      const res = await fetch(ruta, { cache: 'reload', signal: globalThis.AbortSignal?.timeout?.(30000) });
+      // La versión en la dirección evita que un servidor intermedio dé un fichero viejo.
+      const res = await fetch(`${ruta}?${VERSION}`, { cache: 'reload', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (res.ok) await guardar(VERSION, ruta, res);
     }),
     // Unas fuentes que no llegan no pueden dejar la instalación colgada.
@@ -73,22 +73,15 @@ async function copiaDe(clave) {
   } catch {}
 }
 
-// Red primero; si falla, tarda o responde mal, la copia.
-function redPrimero(e) {
-  const { request } = e;
+// La copia primero: abre al instante y sin cobertura. Lo nuevo llega al cambiar VERSION, que instala otra copia entera.
+async function copiaPrimero(request) {
   const clave = request.url.split(/[?#]/)[0];
-  const red = fetch(request, { cache: 'no-cache' }).catch(() => undefined);
-  // Se actualiza la copia aunque la red llegue tarde.
-  e.waitUntil(red.then((res) => res?.ok && guardar(VERSION, clave, res.clone())));
-  e.respondWith((async () => {
-    let reloj;
-    const aTiempo = await Promise.race([red, new Promise((ok) => { reloj = setTimeout(ok, Date.now() < lentaHasta ? 200 : PLAZO, 'tarde'); })]);
-    clearTimeout(reloj);
-    if (aTiempo === 'tarde') lentaHasta = Date.now() + 60000;
-    if (aTiempo?.ok) return aTiempo;
-    const copia = await copiaDe(clave) || (request.mode === 'navigate' ? await copiaDe('index.html') : undefined);
-    return copia || await red || Response.error();
-  })());
+  const copia = await copiaDe(clave);
+  if (copia) return copia;
+  let res;
+  try { res = await fetch(request); } catch {}
+  if (res?.ok) { await guardar(VERSION, clave, res.clone()); return res; }
+  return (request.mode === 'navigate' && await copiaDe('index.html')) || res || Response.error();
 }
 
 self.addEventListener('fetch', (e) => {
@@ -98,6 +91,6 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     e.respondWith(fuente(request).catch(() => Response.error()));
   } else if (url.origin === self.location.origin && url.href.startsWith(self.registration.scope)) {
-    redPrimero(e);
+    e.respondWith(copiaPrimero(request));
   }
 });

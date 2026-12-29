@@ -221,7 +221,7 @@ export const PARADAS = [
         id: 'despues',
         titulo: 'El después',
         encargo: 'La misma pose del principio, en el mismo sitio. Igualita, mamá, pero con la nariz más fría y más cosas que contar.',
-        truco: 'Mira la foto del antes, busca el mismo encuadre y vuelve a usar el temporizador.',
+        truco: 'Mira la foto del antes en la cámara, busca el mismo encuadre y vuelve a usar el temporizador.',
         juntos: true,
         sello: 'Casi he abierto un ojo, mamá. Para verte mejor.',
         pie: {
@@ -345,21 +345,21 @@ export const CARTAS = [
 export const TEXTOS = {
   app: {
     nombre: 'El encargo de Zowe y Mawi',
-    subtitulo: 'Dos gatas, una siesta y todo Madrid encendido',
+    subtitulo: 'Dos gatas, una manta y todo Madrid encendido',
   },
   portada: {
-    entradilla: 'Mamá, somos nosotras. Estamos dormidas, pero queremos pedirte una cosa.',
-    boton: 'Despertarlas con cuidado',
+    entradilla: 'Mamá, somos nosotras. Queremos pedirte una cosa muy importante.',
+    boton: 'A ver, ¿qué queréis?',
   },
   prologo: [
-    { gata: 'zowe', texto: 'Hola, mamá… Soy Zowe. Hablo bajito porque estoy dormida y me da un poco de vergüenza.' },
-    { gata: 'mawi', texto: '¡MAMÁ! ¡Soy Mawi! ¡Yo también estoy dormida, pero mucho más fuerte!' },
+    { gata: 'zowe', pose: 'zowe-manta', texto: 'Hola, mamá… Soy Zowe. Hablo bajito porque me da un poco de vergüenza.' },
+    { gata: 'mawi', pose: 'mawi-salta', texto: '¡MAMÁ! ¡Soy Mawi! ¡A mí no me da vergüenza nada! ¡Mírame, mírame, mírame!' },
     { gata: 'zowe', texto: 'Es que es Navidad y Madrid está lleno de luces. Nos haría mucha ilusión verlas contigo.' },
-    { gata: 'mawi', texto: '¡Yo iba a ir! Pero mordí la manta, la manta me abrazó y ahora no puedo sali… zzz.' },
+    { gata: 'mawi', pose: 'mawi-duerme', texto: '¡Yo iba a ir! Pero la manta está calentita, me he tumbado un segundo y ahora no puedo levanta… zzz.' },
     { gata: 'zowe', texto: '¿Nos las traes tú en fotos, mamá? Si puedes. Te iremos dejando pistas para que no te pierdas.' },
     { gata: 'mawi', texto: '¡El chófer tiene una cámara para ti! ¡Que te la dé ya, ya, ya! La idea ha sido mía. Bueno, casi.' },
-    { gata: 'zowe', texto: 'Y si alguna sale movida, no pasa nada. Nos van a gustar todas, porque las haces tú.' },
-    { gata: 'juntas', texto: 'Abrígate mucho, mamá, y pásalo muy bien. Te esperamos aquí, calentitas y en la misma postu… zzz.' },
+    { gata: 'zowe', pose: 'zowe-corazon', texto: 'Y si alguna sale movida, no pasa nada. Nos van a gustar todas, porque las haces tú.' },
+    { gata: 'juntas', pose: 'juntas-duermen', texto: 'Abrígate mucho, mamá. Nosotras vamos contigo en sueños: cuando llegues a cada sitio, allí estare… zzz.' },
   ],
   viaje: {
     titulo: 'De camino a Madrid',
@@ -379,13 +379,13 @@ export const TEXTOS = {
   ruta: {
     botonLlegar: 'Ya estoy aquí',
     botonPista: 'Dame una pista fácil',
-    botonFoto: 'Sellar con una foto',
-    botonRepetir: 'Repetir la foto',
+    botonHecha: '¡Hecha!',
+    botonDeshacer: 'Uy, todavía no',
     botonSiguiente: 'Siguiente parada',
     cartasTitulo: 'Encargos sueltos',
     progreso: (h, t) => `${h} de ${t} ${t === 1 ? 'encargo' : 'encargos'}`,
     mapa: 'Ver el mapa',
-    aviso: 'La foto bonita, con tu cámara nueva. Después haz otra rápida con el móvil para sellar el encargo.',
+    aviso: 'Haz la foto con tu cámara nueva. Cuando la tengas, toca «¡Hecha!».',
     pistaAtajo: 'Hoy vamos por un atajo. Desde el árbol, sube por la calle de Preciados hasta una plaza con pantallas gigantes.',
   },
   final: {
@@ -432,7 +432,7 @@ export const TEXTOS = {
 export const LIBRO = {
   titulo: 'Navidades 2026',
   subtitulo: 'por el centro de Madrid',
-  prologo: 'Este libro empezó con dos gatas dormidas y muchas ganas de ver las luces. Como no había manera de salir de la manta, se lo pidieron a mamá. Y mamá fue, con una cámara nueva, un chófer y bastante frío. Esto es lo que les trajo.',
+  prologo: 'Este libro empezó con dos gatas en una ventana y muchas ganas de ver las luces. Como no había manera de salir de la manta, se lo pidieron a mamá. Y mamá fue, con una cámara nueva, un chófer y bastante frío. Esto es lo que les trajo.',
   reveladora: [
     'Mamá… soy Zowe. Esto me da vergüenza, así que lo digo bajito.',
     'Las fotos no eran para nosotras. Eran para ti.',
@@ -440,10 +440,10 @@ export const LIBRO = {
     'Mawi jura que la idea fue suya. Fue del chófer, que te quiere casi tanto como nosotras.',
     'Yo te quiero muchísimo, mamá. Ya está, ya lo he dicho. Ábrelo: es tuyo.',
   ],
-  mapa: 'Una vuelta entera hasta el mismo muñeco. Las huellas son nuestras: en sueños, íbamos detrás de ti.',
+  mapa: 'Una vuelta entera hasta el mismo muñeco. Nosotras íbamos detrás de ti, en sueños y sin hacer ruido.',
   antesDespues: 'El mismo muñeco y la misma pose. En medio, una noche entera.',
   descartes: 'Estas no te las pedimos, mamá. Y nos encantan.',
   cierre: 'Gracias, mamá. Ha sido como ir contigo. Ven, que te guardamos sitio en la manta.',
   firma: 'Zowe y Mawi, desde la manta',
-  contra: 'Dos gatas dormidas, una mamá con cámara y un chófer. Madrid, 29 de diciembre de 2026.',
+  contra: 'Dos gatas soñando, una mamá con cámara y un chófer. Madrid, 29 de diciembre de 2026.',
 };

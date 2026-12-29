@@ -117,7 +117,7 @@ function refrescar() {
         ${opcion('final', 'Fin de la ruta')}${opcion('subida', 'Subir las fotos')}${opcion('libro', e.fase === 'libro' ? 'El libro' : 'La sorpresa')}
       </select>
       ${boton('ir', 'Ir')}
-      ${pendientes.length ? `<label class="nota" for="s-reto">Dar por hecho sin foto</label>
+      ${pendientes.length ? `<label class="nota" for="s-reto">Dar un encargo por hecho</label>
       <select id="s-reto" style="${CAMPO}">${pendientes.map((r) => opcion(r.id, r.titulo)).join('')}</select>
       ${boton('darPorHecho', 'Dar por hecho')}` : ''}
     </section>`;
@@ -125,7 +125,7 @@ function refrescar() {
     ? (e.ui?.final ? 'final' : `parada:${PARADAS[e.parada].id}`) : e.fase;
   pedirReinicio(false);
 }
-const CAMPO = 'width:100%;min-height:52px;font:inherit;font-size:17px;margin:6px 0;padding:0 12px;color:var(--linea);background:var(--papel);border:2px solid var(--linea);border-radius:12px';
+const CAMPO = 'width:100%;min-height:52px;font:inherit;font-size:17px;margin:6px 0;padding:0 12px;color:var(--tinta);background:#fff;border:1.5px solid var(--borde);border-radius:12px';
 
 function pedirReinicio(seguro) {
   zona('reinicio').innerHTML = seguro

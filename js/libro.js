@@ -2,8 +2,8 @@
 import { get, actualizar, leerFoto, listarFotos } from './estado.js';
 import { retosActivos } from './fotos.js';
 import { PARADAS, CARTAS, RETO_CERO, TEXTOS, LIBRO } from './historia.js';
-import { gata, icono, fiesta } from './arte.js';
-import { svgMapa } from './mapa.js';
+import { gata, icono, fiesta, ruta, estampa } from './arte.js';
+import { SITIOS, tramo } from './mapa.js';
 
 // ======== Páginas ========
 const hora = (ts) => new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
@@ -59,7 +59,7 @@ export async function paginasLibro() {
   // Las páginas de respiro hacen que «antes y después» quede enfrentado y que el total sea par.
   if (pareja && esPar(paginas.length + cartas.length)) {
     poner('respiro', cartas.length
-      ? { gata: 'mawi', titulo: TEXTOS.cartas.titulo, leer: { titulo: TEXTOS.cartas.titulo } } : { gata: 'mawi' });
+      ? { gata: 'mawi-bola', titulo: TEXTOS.cartas.titulo, leer: { titulo: TEXTOS.cartas.titulo } } : { gata: 'mawi-bola' });
   }
   for (const x of cartas) poner('carta', deReto(x));
   if (pareja) {
@@ -73,7 +73,7 @@ export async function paginasLibro() {
   const portadilla = !esPar(paginas.length + hojas);
   if (portadilla) {
     poner('respiro', hojas
-      ? { gata: 'juntas', titulo: LIBRO.descartes, leer: { lineas: [['', LIBRO.descartes]] } } : { gata: 'juntas' });
+      ? { gata: 'juntas-fiesta', titulo: LIBRO.descartes, leer: { lineas: [['', LIBRO.descartes]] } } : { gata: 'juntas-fiesta' });
   }
   for (let i = 0, de = 0; i < hojas; i++) {
     const cuantas = Math.ceil((sobran.length - de) / (hojas - i));
@@ -92,10 +92,11 @@ const proporcion = (f) => (f.ancho && f.alto ? f.ancho / f.alto : 1.5);
 const L = 2160;
 const FUERA = 120; // margen exterior: 9 mm del corte
 const LOMO = 180; // margen del lado que se cose
-const C = { papel: '#fffdfa', rojo: '#f50a0a', linea: '#4a2c17', caramelo: '#b9824b', crema: '#f4e3d0', topo: '#7d6e67', rubor: '#f58a80' };
-const MANO = '"Caveat Brush", "Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive';
+const C = { papel: '#fffaf0', rojo: '#b3242a', linea: '#3b2a20', caramelo: '#d9a441', crema: '#f4e3d0', topo: '#7a6858', noche: '#0e1a38', luz: '#ffe9b0' };
+const MANO = '"Young Serif", "Iowan Old Style", Palatino, Georgia, serif';
 const LETRA = '"Nunito", ui-rounded, system-ui, -apple-system, sans-serif';
-const mano = (t) => `400 ${t}px ${MANO}`;
+const mano = (t) => `400 ${t}px ${MANO}`; // títulos
+const voz = (t) => `700 ${t * 0.86}px ${LETRA}`; // lo que dicen las gatas
 const fina = (t) => `700 ${t}px ${LETRA}`;
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -120,57 +121,23 @@ async function cargarFuentes() {
   await Promise.race([intento(), espera(3500)]);
 }
 
-// ---- Cera ----
-const tintas = new Map();
-function cera(ctx, color) {
-  if (!tintas.has(color)) {
-    const t = document.createElement('canvas');
-    t.width = t.height = 320;
-    const c = t.getContext('2d');
-    c.fillStyle = color;
-    c.fillRect(0, 0, 320, 320);
-    c.globalCompositeOperation = 'destination-out';
-    const r = azar(11);
-    for (let i = 0; i < 1500; i++) {
-      c.globalAlpha = 0.25 + r() * 0.6;
-      c.beginPath();
-      c.ellipse(r() * 320, r() * 320, 0.7 + r() * 2, 0.5 + r() * 1.1, -0.7, 0, 7);
-      c.fill();
-    }
-    tintas.set(color, t);
-  }
-  return ctx.createPattern(tintas.get(color), 'repeat');
-}
-
-function trazo(ctx, puntos, ancho, color, r) {
+// ---- Trazos ----
+function trazo(ctx, puntos, ancho, color) {
   ctx.save();
-  ctx.strokeStyle = cera(ctx, color);
+  ctx.strokeStyle = color;
   ctx.lineCap = ctx.lineJoin = 'round';
-  for (const [grosor, baile] of [[1, 0.22], [0.6, 0.6]]) {
-    ctx.lineWidth = ancho * grosor;
-    ctx.beginPath();
-    let antes = null;
-    for (const [x, y] of puntos) {
-      const pasos = antes ? Math.max(1, Math.round(Math.hypot(x - antes[0], y - antes[1]) / 45)) : 1;
-      for (let i = 1; i <= pasos; i++) {
-        const k = i / pasos;
-        const px = (antes ? antes[0] + (x - antes[0]) * k : x) + (r() - 0.5) * ancho * baile;
-        const py = (antes ? antes[1] + (y - antes[1]) * k : y) + (r() - 0.5) * ancho * baile;
-        if (antes) ctx.lineTo(px, py); else ctx.moveTo(px, py);
-      }
-      antes = [x, y];
-    }
-    ctx.stroke();
-  }
+  ctx.lineWidth = ancho;
+  ctx.beginPath();
+  puntos.forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.stroke();
   ctx.restore();
 }
-
-function marcoCera(ctx, x, y, w, h, ancho, color, r) {
-  const s = () => r() * 14;
-  trazo(ctx, [[x - s(), y], [x + w + s(), y]], ancho, color, r);
-  trazo(ctx, [[x + w, y - s()], [x + w, y + h + s()]], ancho, color, r);
-  trazo(ctx, [[x + w + s(), y + h], [x - s(), y + h]], ancho, color, r);
-  trazo(ctx, [[x, y + h + s()], [x, y - s()]], ancho, color, r);
+function marcoLinea(ctx, x, y, w, h, ancho, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = ancho;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
 }
 
 function huella(ctx, x, y, tam, giro, color) {
@@ -178,7 +145,7 @@ function huella(ctx, x, y, tam, giro, color) {
   ctx.translate(x, y);
   ctx.rotate(giro);
   ctx.scale(tam / 100, tam / 100);
-  ctx.fillStyle = cera(ctx, color);
+  ctx.fillStyle = color;
   for (const [a, b, rx, ry, g] of [[0, 18, 29, 23, 0], [-36, -12, 11, 15, -0.4], [-13, -32, 12, 17, -0.1], [13, -32, 12, 17, 0.1], [36, -12, 11, 15, 0.4]]) {
     ctx.beginPath();
     ctx.ellipse(a, b, rx, ry, g, 0, 7);
@@ -194,27 +161,12 @@ function corazon(ctx, x, y, tam, r, lleno = false) {
     p.push([x + (tam / 34) * 16 * Math.sin(a) ** 3, y - (tam / 34) * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]);
   }
   if (lleno) {
-    ctx.fillStyle = cera(ctx, C.rojo);
+    ctx.fillStyle = C.rojo;
     ctx.beginPath();
     p.forEach(([a, b]) => ctx.lineTo(a, b));
     ctx.fill();
   }
   trazo(ctx, p, tam * 0.13, C.rojo, r);
-}
-
-function ronquido(ctx, x, y, tam) {
-  ctx.save();
-  ctx.fillStyle = C.linea;
-  ctx.textAlign = 'center';
-  [[0, 0, 0.7, -0.2], [0.55, -0.62, 1, 0.1], [1.3, -1.35, 0.8, 0.25]].forEach(([a, b, k, g]) => {
-    ctx.save();
-    ctx.translate(x + a * tam, y + b * tam);
-    ctx.rotate(g);
-    ctx.font = mano(tam * k);
-    ctx.fillText('z', 0, 0);
-    ctx.restore();
-  });
-  ctx.restore();
 }
 
 // ---- Letras ----
@@ -243,29 +195,12 @@ function ajustar(ctx, texto, ancho, tam, maxLineas = 1, fuente = mano) {
   }
 }
 
-function letrasCera(ctx, texto, x, y, t, { color = C.rojo, alinear = 'left', grosor = 0.035, baile = 0, r = azar(3) } = {}) {
-  ctx.save();
+function rotulo(ctx, texto, x, y, t, { color = C.rojo, alinear = 'left' } = {}) {
   ctx.font = mano(t);
+  ctx.textAlign = alinear;
+  ctx.fillStyle = color;
+  ctx.fillText(texto, x, y);
   ctx.textAlign = 'left';
-  ctx.fillStyle = ctx.strokeStyle = cera(ctx, color);
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = t * grosor;
-  const ancho = ctx.measureText(texto).width;
-  let x0 = alinear === 'center' ? x - ancho / 2 : alinear === 'right' ? x - ancho : x;
-  const poner = (s, a, b) => { ctx.strokeText(s, a, b); ctx.fillText(s, a, b); };
-  if (!baile) poner(texto, x0, y);
-  else {
-    for (const letra of texto) {
-      const w = ctx.measureText(letra).width;
-      ctx.save();
-      ctx.translate(x0 + w / 2, y + (r() - 0.5) * t * 0.09 * baile);
-      ctx.rotate((r() - 0.5) * 0.16 * baile);
-      poner(letra, -w / 2, 0);
-      ctx.restore();
-      x0 += w;
-    }
-  }
-  ctx.restore();
 }
 
 function parrafo(ctx, lineas, x, y, t, { fuente = mano, color = C.linea, alinear = 'left', alto = 1.12 } = {}) {
@@ -289,17 +224,37 @@ async function cargarImagen(src) {
 const fijas = new Map();
 const fija = (nombre) => {
   if (!fijas.has(nombre)) {
-    const p = cargarImagen(new URL(`../img/${nombre}.png`, import.meta.url).href);
+    const p = cargarImagen(ruta(nombre));
     p.catch(() => fijas.delete(nombre)); // sin red ahora, quizá luego sí
     fijas.set(nombre, p);
   }
   return fijas.get(nombre).catch(() => null);
 };
-async function dibujarSvg(ctx, svg, x, y, w, h) {
-  let img;
-  try { img = await cargarImagen(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`); } catch { return; }
-  ctx.drawImage(img, x, y, w, h);
+// Lámina que llena una caja, recortando lo que sobre. `cx` y `cy` dicen qué parte se conserva.
+async function lamina(ctx, nombre, x, y, w, h, cx = 0.5, cy = 0.5) {
+  const img = await fija(nombre);
+  if (!img) return;
+  const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const [sw, sh] = [w / k, h / k];
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (img.naturalWidth - sw) * cx, (img.naturalHeight - sh) * cy, sw, sh, x, y, w, h);
 }
+async function redonda(ctx, nombre, x, y, radio, aro = 10, color = C.caramelo) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, radio, 0, 7);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.clip();
+  await lamina(ctx, nombre, x - radio, y - radio, radio * 2, radio * 2);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(x, y, radio, 0, 7);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = aro;
+  ctx.stroke();
+}
+const nombreEstampa = (id) => estampa(id).split('/').at(-1).replace('.webp', '');
 
 // Una foto ya descodificada. Siempre hay que soltarla: en un iPhone cada una ocupa cerca de 100 MB.
 async function abrirFoto(ref) {
@@ -381,30 +336,29 @@ async function pegada(ctx, ref, cx, cy, w, h, giro, r, { borde = 34, cintas = 'e
   ctx.restore();
 }
 
-async function ponerGata(ctx, quien, x, y, w, { zeta = true } = {}) {
+async function ponerGata(ctx, quien, x, y, w) {
   const img = await fija(quien);
   if (!img) return;
-  const h = (w * img.naturalHeight) / img.naturalWidth;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img, x, y, w, h);
-  if (zeta && quien === 'mawi') ronquido(ctx, x + w * 0.42, y - w * 0.03, w * 0.13); // el dibujo de las dos ya trae lo suyo
+  ctx.drawImage(img, x, y, w, (w * img.naturalHeight) / img.naturalWidth);
 }
-const ALTO = { zowe: 468 / 621, mawi: 452 / 645, juntas: 545 / 1192 };
+// Alto de cada dibujo para un ancho de 1.
+const ALTO = { zowe: 220 / 274, mawi: 210 / 266, 'juntas-duermen': 258 / 464, 'mawi-duerme': 298 / 454, 'zowe-duerme': 290 / 418, 'juntas-fiesta': 378 / 462, 'mawi-bola': 364 / 408 };
 
 // ---- Textos de cada reto ----
 function medirComentario(ctx, quien, texto, w, t) {
   const encima = w < 740; // en una columna estrecha, la gata va encima de su frase
   const gw = encima ? Math.min(250, w * 0.55) : 210;
   const gh = gw * ALTO[quien];
-  ctx.font = mano(t);
+  ctx.font = voz(t);
   const lineas = partir(ctx, texto, encima ? w : w - gw - 30);
   const tl = lineas.length * t * 1.08;
   return { quien, encima, gw, gh, lineas, t, alto: encima ? gh + 12 + tl : Math.max(gh, tl) };
 }
 async function ponerComentario(ctx, m, x, y) {
-  await ponerGata(ctx, m.quien, x, y + (m.encima ? 0 : Math.max(0, (m.alto - m.gh) / 2)), m.gw, { zeta: false });
+  await ponerGata(ctx, `cara-${m.quien}`, x, y + (m.encima ? 0 : Math.max(0, (m.alto - m.gh) / 2)), m.gw);
   const tl = m.lineas.length * m.t * 1.08;
-  parrafo(ctx, m.lineas, m.encima ? x : x + m.gw + 30, m.encima ? y + m.gh + 12 : y + (m.alto - tl) / 2, m.t, { alto: 1.08 });
+  parrafo(ctx, m.lineas, m.encima ? x : x + m.gw + 30, m.encima ? y + m.gh + 12 : y + (m.alto - tl) / 2, m.t, { fuente: voz, alto: 1.08 });
 }
 const pies = (p) => ['zowe', 'mawi'].filter((q) => p.pie?.[q]).map((q) => [q, p.pie[q]]);
 
@@ -421,7 +375,7 @@ async function columna(ctx, p, x, y, w, h, { conTitulo = true, centrada = true }
   }
   let yy = y + (centrada ? Math.max(0, (h - total) / 2) : 0);
   if (titulo) {
-    titulo.lineas.forEach((l, i) => letrasCera(ctx, l, x, yy + titulo.t * (0.74 + i * 0.95), titulo.t));
+    titulo.lineas.forEach((l, i) => rotulo(ctx, l, x, yy + titulo.t * (0.74 + i * 0.95), titulo.t));
     yy += titulo.lineas.length * titulo.t * 0.95;
   }
   if (lugar) yy += 26 + parrafo(ctx, lugar.lineas, x, yy + 26, lugar.t, { fuente: fina, color: C.topo, alto: 1.2 });
@@ -445,7 +399,7 @@ async function banda(ctx, p, x, y, w, h, { conTitulo = true } = {}) {
   }
   let yy = y + Math.max(0, (h - total) / 2);
   if (titulo) {
-    letrasCera(ctx, titulo.lineas[0], x, yy + titulo.t * 0.74, titulo.t);
+    rotulo(ctx, titulo.lineas[0], x, yy + titulo.t * 0.74, titulo.t);
     if (p.lugar) parrafo(ctx, ajustar(ctx, p.lugar, w, 46, 1, fina).lineas, x, yy + titulo.t * 0.98 + 6, 46, { fuente: fina, color: C.topo });
     yy += cabeza;
   }
@@ -487,7 +441,7 @@ const COMP = {
     } else {
       const m = (x0 + x1) / 2;
       const t = ajustar(ctx, p.titulo, x1 - x0, 210);
-      letrasCera(ctx, t.lineas[0], m, 150 + t.t * 0.72, t.t, { alinear: 'center' });
+      rotulo(ctx, t.lineas[0], m, 150 + t.t * 0.72, t.t, { alinear: 'center' });
       if (p.lugar) parrafo(ctx, [p.lugar], m, 156 + t.t * 0.98, 46, { fuente: fina, color: C.topo, alinear: 'center' });
       const arriba = 270 + t.t * 0.92;
       const [w, h] = encajar(p.foto, 1620, 1130);
@@ -508,11 +462,11 @@ const COMP = {
       const h = w / f;
       const x = izq ? 0 : L - w; // sale por el borde de fuera
       await ponerFoto(ctx, p.foto, x, 0, w, h);
-      marcoCera(ctx, izq ? -30 : x, -30, w + 30, h + 30, 13, C.linea, r);
+      marcoLinea(ctx, izq ? -30 : x, -30, w + 30, h + 30, 13, C.linea, r);
       const xt = izq ? w + 70 : LOMO;
       const ancho = L - LOMO - w - 70;
       const t = ajustar(ctx, p.titulo, ancho, 170, 4);
-      t.lineas.forEach((l, i) => letrasCera(ctx, l, xt, 190 + t.t * (0.74 + i * 0.95), t.t));
+      t.lineas.forEach((l, i) => rotulo(ctx, l, xt, 190 + t.t * (0.74 + i * 0.95), t.t));
       let y = 190 + t.lineas.length * t.t * 0.95 + 26;
       if (p.lugar) {
         const l = ajustar(ctx, p.lugar, ancho, 46, 3, fina);
@@ -526,14 +480,14 @@ const COMP = {
       const w = L - LOMO;
       const h = Math.min(w / f, 1380);
       await ponerFoto(ctx, p.foto, izq ? 0 : L - w, 0, w, h);
-      marcoCera(ctx, izq ? -30 : L - w, -30, w + 30, h + 30, 13, C.linea, r);
+      marcoLinea(ctx, izq ? -30 : L - w, -30, w + 30, h + 30, 13, C.linea, r);
       const ancho = 640;
       const xt = izq ? x0 : x1;
       const t = ajustar(ctx, p.titulo, ancho, 170, 3);
       const l = p.lugar ? ajustar(ctx, p.lugar, ancho, 46, 2, fina) : null;
       const alto = t.lineas.length * t.t * 0.95 + (l ? 24 + l.lineas.length * 56 : 0);
       let y = h + 40 + (L - FUERA - h - 40 - alto) / 2;
-      t.lineas.forEach((s, i) => letrasCera(ctx, s, xt, y + t.t * (0.74 + i * 0.95), t.t, { alinear: izq ? 'left' : 'right' }));
+      t.lineas.forEach((s, i) => rotulo(ctx, s, xt, y + t.t * (0.74 + i * 0.95), t.t, { alinear: izq ? 'left' : 'right' }));
       y += t.lineas.length * t.t * 0.95 + 24;
       if (l) parrafo(ctx, l.lineas, xt, y, l.t, { fuente: fina, color: C.topo, alto: 1.2, alinear: izq ? 'left' : 'right' });
       const ww = x1 - x0 - ancho - 60;
@@ -554,26 +508,26 @@ const COMP = {
     ctx.translate(-caja.w / 2, -alto / 2);
     ctx.fillStyle = 'rgba(74,44,23,.14)';
     ctx.fillRect(10, 14, caja.w, alto);
-    ctx.fillStyle = '#fbf1e4';
+    ctx.fillStyle = '#fff3d6';
     ctx.fillRect(0, 0, caja.w, alto);
-    marcoCera(ctx, 0, 0, caja.w, alto, 8, C.caramelo, r);
+    marcoLinea(ctx, 0, 0, caja.w, alto, 8, C.caramelo, r);
     let yy = 72;
     for (const n of notas) { await ponerComentario(ctx, n, 55, yy); yy += n.alto + 44; }
     celo(ctx, caja.w / 2, 4, 240, -0.05, r);
     ctx.restore();
   },
-  // Marco pintado a cera y una gata dormida encima de la foto.
+  // Marco rojo y una gata dormida encima de la foto.
   async marco(ctx, p, r) {
     const [x0, x1] = margenes(p);
     const izq = p.lado === 'izq';
-    const quien = esPar(p.n >> 1) ? 'juntas' : 'mawi'; // Zowe sola, en grande, enseña el corte del dibujo
+    const quien = ['juntas-duermen', 'mawi-duerme', 'zowe-duerme'][(p.n >> 1) % 3];
     if (vertical(p)) {
       const [w, h] = encajar(p.foto, 1130, 1480);
       const x = izq ? x0 + 20 : x1 - 20 - w;
       const y = L - FUERA - 40 - h;
       await ponerFoto(ctx, p.foto, x, y, w, h);
-      marcoCera(ctx, x - 12, y - 12, w + 24, h + 24, 24, C.rojo, r);
-      const gw = quien === 'juntas' ? w * 0.72 : Math.min(500, w * 0.56);
+      marcoLinea(ctx, x - 12, y - 12, w + 24, h + 24, 16, C.rojo, r);
+      const gw = quien === 'juntas-duermen' ? w * 0.72 : Math.min(500, w * 0.56);
       await ponerGata(ctx, quien, izq ? x + 50 : x + w - gw - 50, y - gw * ALTO[quien] + 22, gw);
       const libre = x1 - x0 - w - 100;
       await columna(ctx, p, izq ? x1 - libre : x0, 200, libre, L - 400);
@@ -582,8 +536,8 @@ const COMP = {
       const x = (x0 + x1 - w) / 2;
       const y = 480;
       await ponerFoto(ctx, p.foto, x, y, w, h);
-      marcoCera(ctx, x - 12, y - 12, w + 24, h + 24, 24, C.rojo, r);
-      const gw = quien === 'juntas' ? 660 : 450;
+      marcoLinea(ctx, x - 12, y - 12, w + 24, h + 24, 16, C.rojo, r);
+      const gw = quien === 'juntas-duermen' ? 660 : 450;
       await ponerGata(ctx, quien, izq ? x1 - gw - 60 : x0 + 60, y - gw * ALTO[quien] + 22, gw);
       const libre = x1 - x0 - gw - 170;
       let t = ajustar(ctx, p.titulo, libre, 180);
@@ -591,7 +545,7 @@ const COMP = {
       const xt = izq ? x0 : x1;
       const alto = t.lineas.length * t.t * 0.92 + 70;
       const yt = y - 40 - alto;
-      t.lineas.forEach((l, i) => letrasCera(ctx, l, xt, yt + t.t * (0.74 + i * 0.92), t.t, { alinear: izq ? 'left' : 'right' }));
+      t.lineas.forEach((l, i) => rotulo(ctx, l, xt, yt + t.t * (0.74 + i * 0.92), t.t, { alinear: izq ? 'left' : 'right' }));
       if (p.lugar) parrafo(ctx, [p.lugar], xt, yt + alto - 58, 46, { fuente: fina, color: C.topo, alinear: izq ? 'left' : 'right' });
       await banda(ctx, p, x0, y + h + 60, x1 - x0, L - FUERA - y - h - 60, { conTitulo: false });
     }
@@ -599,37 +553,79 @@ const COMP = {
 };
 
 const DIBUJOS = {
-  async cubierta(ctx, p, r) {
-    const m = L / 2;
-    const [a, ...b] = LIBRO.titulo.split(/\s+(?=\S+$)/);
-    [a, ...b].forEach((linea, i) => {
-      const t = ajustar(ctx, linea, 1640, i ? 420 : 430).t;
-      letrasCera(ctx, linea, m, 520 + i * 370, t, { alinear: 'center', baile: 1, grosor: 0.05, r });
-    });
-    const s = ajustar(ctx, LIBRO.subtitulo, 1400, 128);
-    parrafo(ctx, s.lineas, m, 985, s.t, { alinear: 'center' });
-    await ponerGata(ctx, 'juntas', m - 880, 1210, 1760);
+  // El título va escrito en el libro abierto que están mirando las gatas.
+  async cubierta(ctx) {
+    await lamina(ctx, 'e-libro', 0, 0, L, L);
+    const k = L / 1024;
+    const [a, b] = LIBRO.titulo.split(/\s+(?=\S+$)/);
+    const doble = (texto, x, y, t, giro) => {
+      ctx.save();
+      ctx.translate(x * k, y * k);
+      ctx.transform(1, giro, 0, 1, 0, 0);
+      rotulo(ctx, texto, 0, 0, t, { alinear: 'center' });
+      ctx.restore();
+    };
+    doble(a, 354, 748, ajustar(ctx, a, 268 * k, 130).t, 0.02);
+    doble(b, 668, 748, 190, -0.02);
+    ctx.font = fina(50);
+    const [c, d] = [LIBRO.subtitulo.split(' ').slice(0, 3).join(' '), LIBRO.subtitulo.split(' ').slice(3).join(' ')];
+    parrafo(ctx, [c], 354 * k, 768 * k, 58, { fuente: fina, alinear: 'center' });
+    parrafo(ctx, [d], 668 * k, 768 * k, 58, { fuente: fina, alinear: 'center' });
   },
   async prologo(ctx, p, r) {
     const [x0, x1] = margenes(p);
     const w = x1 - x0 - 220;
-    const t = ajustar(ctx, LIBRO.prologo, w, 116, 9);
+    const t = ajustar(ctx, LIBRO.prologo, w, 94, 10);
     const alto = t.lineas.length * t.t * 1.2;
     const y = 200 + Math.max(0, (1060 - alto) / 2);
     parrafo(ctx, t.lineas, x0 + 110, y, t.t, { alto: 1.2 });
     trazo(ctx, [[x0 + 40, y + 10], [x0 + 48, y + alto - 40]], 18, C.rojo, r);
-    await ponerGata(ctx, 'mawi', (x0 + x1) / 2 - 430, 1420, 860);
+    await ponerGata(ctx, 'juntas', (x0 + x1) / 2 - 440, 1310, 880);
   },
   async mapa(ctx, p) {
     const [x0, x1] = margenes(p);
     const m = (x0 + x1) / 2;
-    letrasCera(ctx, 'El recorrido', m, 330, 210, { alinear: 'center' });
+    rotulo(ctx, 'El recorrido', m, 330, 190, { alinear: 'center' });
     const w = x1 - x0;
-    const h = (w * 520) / 680;
-    // `saltadas` no se pasa: en el libro el paseo está entero.
-    await dibujarSvg(ctx, svgMapa({ paradas: PARADAS, actual: null, hechas: PARADAS.map((x) => x.id), saltadas: [], reveladas: PARADAS.map((x) => x.id), completo: true }), x0, 410, w, h);
-    const t = ajustar(ctx, LIBRO.mapa, w - 160, 86, 3);
-    parrafo(ctx, t.lineas, m, 1800, t.t, { alinear: 'center' });
+    const k = w / 680;
+    const y0 = 430;
+    const alto = 440 * k;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, w, alto);
+    ctx.clip();
+    await lamina(ctx, 'plano', x0, y0 - 30 * k, w, 510 * k);
+    ctx.fillStyle = 'rgba(12,23,53,.38)';
+    ctx.fillRect(x0, y0, w, alto);
+    ctx.translate(x0, y0 - 30 * k);
+    ctx.scale(k, k);
+    ctx.strokeStyle = '#f6c95c';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    const ids = PARADAS.map((x) => x.id);
+    for (let i = 0; i + 1 < ids.length; i++) {
+      const [a, b, c, d, e, f] = tramo(SITIOS[ids[i]], SITIOS[ids[i + 1]]);
+      ctx.beginPath();
+      ctx.moveTo(a, b);
+      ctx.quadraticCurveTo(c, d, e, f);
+      ctx.stroke();
+    }
+    for (const id of ids.slice(0, -1)) {
+      const s = SITIOS[id];
+      await redonda(ctx, nombreEstampa(s.id), s.x, s.y, 38, 4, '#f3dfb4');
+      ctx.font = `800 24px ${LETRA}`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 6;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = C.noche;
+      ctx.strokeText(s.nombre, s.x, s.y + 65);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(s.nombre, s.x, s.y + 65);
+    }
+    ctx.restore();
+    marcoLinea(ctx, x0, y0, w, alto, 10, C.caramelo);
+    const t = ajustar(ctx, LIBRO.mapa, w - 160, 84, 3);
+    parrafo(ctx, t.lineas, m, 1755, t.t, { alinear: 'center' });
   },
   async reto(ctx, p, r) { await COMP[p.comp](ctx, p, r); },
   // Encargos sueltos: como cromos, con su marco rojo y tantos corazones como puntos.
@@ -640,9 +636,9 @@ const DIBUJOS = {
     const h = L - 300;
     ctx.fillStyle = '#fdf4e9';
     ctx.fillRect(x0, y0, w, h);
-    marcoCera(ctx, x0, y0, w, h, 26, C.rojo, r);
-    marcoCera(ctx, x0 + 42, y0 + 42, w - 84, h - 84, 7, C.caramelo, r);
-    await dibujarSvg(ctx, icono(p.id), x0 + 85, y0 + 80, 210, 210);
+    marcoLinea(ctx, x0, y0, w, h, 14, C.rojo, r);
+    marcoLinea(ctx, x0 + 42, y0 + 42, w - 84, h - 84, 7, C.caramelo, r);
+    await redonda(ctx, nombreEstampa(p.id), x0 + 190, y0 + 190, 112);
     for (let i = 0; i < (p.valor || 1); i++) corazon(ctx, x1 - 150 - i * 125, y0 + 185, 92, r, true);
     const lado = 320; // hueco del icono
     const derecha = 110 + (p.valor || 1) * 125;
@@ -650,7 +646,7 @@ const DIBUJOS = {
     if (t.t < 118) t = ajustar(ctx, p.titulo, w - lado - derecha, 118, 2);
     const alto = t.lineas.length * t.t * 0.92;
     const yt = y0 + 185 - (alto + 60) / 2;
-    t.lineas.forEach((l, i) => letrasCera(ctx, l, x0 + lado, yt + t.t * (0.74 + i * 0.92), t.t));
+    t.lineas.forEach((l, i) => rotulo(ctx, l, x0 + lado, yt + t.t * (0.74 + i * 0.92), t.t));
     if (p.lugar) parrafo(ctx, [p.lugar], x0 + lado, yt + alto + 16, 46, { fuente: fina, color: C.topo });
     const arriba = y0 + 350;
     if (vertical(p)) {
@@ -658,13 +654,13 @@ const DIBUJOS = {
       const x = x0 + 100;
       const y = arriba + (h - 440 - fh) / 2;
       await ponerFoto(ctx, p.foto, x, y, fw, fh);
-      marcoCera(ctx, x, y, fw, fh, 14, C.linea, r);
+      marcoLinea(ctx, x, y, fw, fh, 14, C.linea, r);
       await columna(ctx, p, x + fw + 70, arriba, w - fw - 260, h - 440, { conTitulo: false });
     } else {
       const [fw, fh] = encajar(p.foto, w - 200, 1060);
       const x = x0 + (w - fw) / 2;
       await ponerFoto(ctx, p.foto, x, arriba, fw, fh);
-      marcoCera(ctx, x, arriba, fw, fh, 14, C.linea, r);
+      marcoLinea(ctx, x, arriba, fw, fh, 14, C.linea, r);
       const y = arriba + fh + 40;
       await banda(ctx, p, x0 + 100, y, w - 200, y0 + h - 75 - y, { conTitulo: false });
     }
@@ -673,7 +669,7 @@ const DIBUJOS = {
     const [x0, x1] = margenes(p);
     const m = (x0 + x1) / 2;
     const t = ajustar(ctx, p.titulo, x1 - x0, 230);
-    letrasCera(ctx, t.lineas[0], m, 310, t.t, { alinear: 'center' });
+    rotulo(ctx, t.lineas[0], m, 310, t.t, { alinear: 'center' });
     if (p.lugar) parrafo(ctx, [p.lugar], m, 382, 46, { fuente: fina, color: C.topo, alinear: 'center' });
     const [w, h] = encajar(p.foto, 1640, 1160);
     await pegada(ctx, p.foto, m, 500 + 580 + 34, w, h, p.lado === 'izq' ? -0.014 : 0.014, r);
@@ -692,17 +688,17 @@ const DIBUJOS = {
     if (p.titulo) {
       const t = ajustar(ctx, p.titulo, 1500, 230, 3);
       const y = 900 - (t.lineas.length * t.t) / 2;
-      t.lineas.forEach((l, i) => letrasCera(ctx, l, m, y + t.t * (0.74 + i), t.t, { alinear: 'center' }));
+      t.lineas.forEach((l, i) => rotulo(ctx, l, m, y + t.t * (0.74 + i), t.t, { alinear: 'center' }));
     } else corazon(ctx, m, 850, 200, r);
-    const gw = p.gata === 'juntas' ? 1400 : 1040;
-    await ponerGata(ctx, p.gata, m - gw / 2, 1270, gw);
+    const gw = 860;
+    await ponerGata(ctx, p.gata, m - gw / 2, 1240, gw);
   },
   async descartes(ctx, p, r) {
     const [x0, x1] = margenes(p);
     let y0 = 140;
     if (p.frase) {
       const t = ajustar(ctx, p.frase, x1 - x0 - 100, 120, 2);
-      t.lineas.forEach((l, i) => letrasCera(ctx, l, (x0 + x1) / 2, y0 + t.t * (0.74 + i), t.t, { alinear: 'center' }));
+      t.lineas.forEach((l, i) => rotulo(ctx, l, (x0 + x1) / 2, y0 + t.t * (0.74 + i), t.t, { alinear: 'center' }));
       y0 += t.lineas.length * t.t + 40;
     }
     const W = x1 - x0;
@@ -728,23 +724,27 @@ const DIBUJOS = {
     const t = ajustar(ctx, LIBRO.cierre, 1480, 150, 4);
     const y = 230 + (560 - t.lineas.length * t.t * 1.12) / 2;
     parrafo(ctx, t.lineas, m, y, t.t, { alinear: 'center' });
-    await ponerGata(ctx, 'juntas', m - 690, 900, 1380);
-    const titulo = await fija('titulo');
+    await ponerGata(ctx, 'juntas-duermen', m - 620, 890, 1240);
     const s = ajustar(ctx, LIBRO.firma, 1000, 84);
     parrafo(ctx, s.lineas, m, 1660, s.t, { alinear: 'center' });
-    huella(ctx, m - 600, 1840, 210, -0.2, C.caramelo);
-    huella(ctx, m + 600, 1850, 210, 0.2, C.topo);
-    if (titulo) ctx.drawImage(titulo, m - 400, 1770, 800, (800 * titulo.naturalHeight) / titulo.naturalWidth);
+    huella(ctx, m - 620, 1850, 170, -0.2, C.caramelo);
+    huella(ctx, m + 620, 1850, 170, 0.2, C.topo);
+    rotulo(ctx, 'Zowe y Mawi', m, 1900, 150, { alinear: 'center' });
   },
-  async contra(ctx, p, r) {
-    const m = L / 2;
-    corazon(ctx, m, 800, 170, r);
-    let y = 1010;
+  // Contraportada: las dos de espaldas, mirando las luces.
+  async contra(ctx) {
+    await lamina(ctx, 'e-callao', 0, 0, L, L, 0.49);
+    const velo = ctx.createLinearGradient(0, 0, 0, 1000);
+    velo.addColorStop(0, 'rgba(9,17,42,.94)');
+    velo.addColorStop(0.6, 'rgba(9,17,42,.72)');
+    velo.addColorStop(1, 'rgba(9,17,42,0)');
+    ctx.fillStyle = velo;
+    ctx.fillRect(0, 0, L, 1000);
+    let y = 190;
     for (const frase of LIBRO.contra.match(/[^.]+\.?/g) || []) {
-      const t = ajustar(ctx, frase.trim(), 1400, 100, 3);
-      y += parrafo(ctx, t.lineas, m, y, t.t, { alinear: 'center' }) + 24;
+      const t = ajustar(ctx, frase.trim(), 1560, 98, 3);
+      y += parrafo(ctx, t.lineas, L / 2, y, t.t, { alinear: 'center', color: C.luz }) + 26;
     }
-    for (let i = 0; i < 7; i++) huella(ctx, 480 + i * 200, 1800 + (i % 2 ? 45 : -45), 84, 1.5, i % 2 ? C.caramelo : C.topo);
   },
 };
 
@@ -796,7 +796,7 @@ export async function montarLibro(el) {
   const fallo = (e) => {
     console.error(e);
     if (!vivo()) return;
-    raiz.innerHTML = `${gata('juntas')}<p class="texto" role="alert">${esc(TEXTOS.errores.generico)}</p>
+    raiz.innerHTML = `${gata('juntas-duermen')}<p class="texto" role="alert">${esc(TEXTOS.errores.generico)}</p>
       <button type="button" class="btn">${esc(T.seguir)}</button>`;
     raiz.querySelector('.btn').onclick = () => montarLibro(el);
   };
