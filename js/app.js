@@ -345,8 +345,12 @@ document.addEventListener('visibilitychange', ponerAlDia);
 addEventListener('storage', ponerAlDia);
 if ('serviceWorker' in navigator) {
   const habia = navigator.serviceWorker.controller;
-  // Versión nueva: se recarga sola, salvo si se están eligiendo las fotos. La partida está guardada.
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && !MODULOS[get().fase]) location.reload(); });
-  const registrar = () => navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Versión nueva: se recarga sola, salvo si se están subiendo las fotos. La partida está guardada.
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && get().fase !== 'subida') location.reload(); });
+  const registrar = () => navigator.serviceWorker.register('sw.js').then((r) => {
+    // Al volver al juego, aunque llevara horas abierto, se mira si hay algo nuevo.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
+    addEventListener('pageshow', (ev) => { if (ev.persisted) r.update().catch(() => {}); });
+  }).catch(() => {});
   if (document.readyState === 'complete') registrar(); else addEventListener('load', registrar);
 }

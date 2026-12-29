@@ -129,7 +129,7 @@ export const PARADAS = [
         juntos: true,
         sello: 'Esta la quiero cerquita para dormir, mamá.',
         pie: {
-          zowe: 'Esta es la que más miro. No se lo digas a nadie.',
+          zowe: 'Esta es la que más miro. Mamá y papá, bien juntitos.',
           mawi: '¡Esa es mi mamá! ¡La mía! Bueno, también de Zowe. ¡Pero mía!',
         },
       },

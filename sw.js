@@ -1,5 +1,5 @@
 // Sin red después de la primera carga. Sube VERSION al publicar cambios.
-const VERSION = 'encargo-v5';
+const VERSION = 'encargo-v6';
 const FUENTES = 'encargo-fuentes-v1';
 // La misma URL que en index.html.
 const HOJA = 'https://fonts.googleapis.com/css2?family=Anton&family=Young+Serif&family=Nunito:wght@400;700;800&display=swap';
@@ -58,10 +58,15 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
+    let vieja = false;
     for (const nombre of await caches.keys()) {
+      if (/^encargo-v[1-5]$/.test(nombre)) vieja = true;
       if (nombre.startsWith('encargo-') && nombre !== VERSION && nombre !== FUENTES) await caches.delete(nombre);
     }
     await self.clients.claim();
+    // Hasta la v5, la página podía quedarse abierta con lo antiguo: se vuelve a cargar desde aquí.
+    // Sin esperarla: la carga no puede empezar hasta que esto termine.
+    if (vieja) for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
   })());
 });
 

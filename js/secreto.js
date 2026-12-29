@@ -29,6 +29,7 @@ export function montarSecreto(opciones) {
       ${boton('compartir', T.compartir, '')}
     </section>
     <p class="nota" data-zona="guardado" role="status"></p>
+    <p class="nota" data-zona="version"></p>
     <div data-zona="reinicio"></div>
     ${boton('cerrar', T.cerrar, '')}`;
   document.body.append(dialogo);
@@ -130,6 +131,8 @@ function refrescar() {
 // Lo que hay de verdad en este móvil, leído del almacén.
 async function contarGuardado(e) {
   const p = zona('guardado');
+  const versiones = (await globalThis.caches?.keys().catch(() => []) || []).filter((n) => /^encargo-v\d/.test(n)).map((n) => n.slice(9));
+  zona('version').textContent = versiones.length ? `Versión ${versiones.join(' y ')}` : '';
   try {
     const [bien, fotos] = [await comprobarGuardado(), await listarFotos()];
     const hechos = Object.keys(e.sellos).length;
