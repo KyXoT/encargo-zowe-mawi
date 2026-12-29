@@ -116,11 +116,13 @@
 .pantalla:has(.libro) .barra { z-index: 8; }
 @media (orientation: landscape) and (min-width: 600px) {
   .rev { gap: 4px; }
-  .rev-fotos { height: 32vh; min-height: 90px; margin-top: -58px; }
+  .rev-fotos { height: 35vh; min-height: 110px; margin-top: 0; }
   .rev .gata { width: 130px; }
   .rev .zzz { display: none; }
   .rev-frase, .libro-frase { font-size: 27px; min-height: 0; padding: 0; }
-  .pantalla:has(.libro) .barra > :first-child { flex: none; }
+  .pantalla:has(.libro) .barra { pointer-events: none; background: none; }
+  .pantalla:has(.libro) .barra > * { pointer-events: auto; }
+  .pantalla:has(.libro) .barra > .corazon-secreto { margin: 0; }
 }
 @media (orientation: portrait) and (max-height: 740px) {
   .rev { gap: 6px; }
@@ -131,8 +133,6 @@
 }
 .libro.doble { position: fixed; inset: 0; z-index: 7; align-items: center; justify-content: center; background: var(--papel); padding-bottom: env(safe-area-inset-bottom); }
 .libro.doble .libro-leer { display: none; }
-.pantalla:has(.libro.doble) .barra { background: none; pointer-events: none; }
-.pantalla:has(.libro.doble) .barra > * { pointer-events: auto; }
 .doble .libro-mandos { position: static; margin: 0; padding: 0; background: none; }
 .doble .libro-mandos .btn { width: 58px; position: absolute; top: 50%; right: calc(8px + env(safe-area-inset-right)); min-width: 58px; transform: translateY(-50%); }
 .doble .libro-mandos .vuelta { right: auto; left: calc(8px + env(safe-area-inset-left)); }

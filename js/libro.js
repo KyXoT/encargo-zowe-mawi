@@ -585,7 +585,9 @@ const COMP = {
       marcoCera(ctx, x - 12, y - 12, w + 24, h + 24, 24, C.rojo, r);
       const gw = quien === 'juntas' ? 660 : 450;
       await ponerGata(ctx, quien, izq ? x1 - gw - 60 : x0 + 60, y - gw * ALTO[quien] + 22, gw);
-      const t = ajustar(ctx, p.titulo, x1 - x0 - gw - 170, 180, 2);
+      const libre = x1 - x0 - gw - 170;
+      let t = ajustar(ctx, p.titulo, libre, 180);
+      if (t.t < 132) t = ajustar(ctx, p.titulo, libre, 132, 2); // dos líneas más grandes se saldrían por arriba
       const xt = izq ? x0 : x1;
       const alto = t.lineas.length * t.t * 0.92 + 70;
       const yt = y - 40 - alto;

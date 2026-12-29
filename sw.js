@@ -1,5 +1,5 @@
 // Sin red después de la primera carga. Sube VERSION al publicar cambios.
-const VERSION = 'encargo-v1';
+const VERSION = 'encargo-v2';
 const FUENTES = 'encargo-fuentes-v1';
 const PLAZO = 2500;
 let lentaHasta = 0; // con mala cobertura no se espera el plazo entero en cada fichero
@@ -43,10 +43,11 @@ async function precargarFuentes() {
 async function precargar() {
   await Promise.allSettled([
     ...ARCHIVOS.map(async (ruta) => {
-      const res = await fetch(ruta, { cache: 'reload' });
+      const res = await fetch(ruta, { cache: 'reload', signal: globalThis.AbortSignal?.timeout?.(30000) });
       if (res.ok) await guardar(VERSION, ruta, res);
     }),
-    precargarFuentes(),
+    // Unas fuentes que no llegan no pueden dejar la instalación colgada.
+    Promise.race([precargarFuentes(), new Promise((ok) => { setTimeout(ok, 10000); })]),
   ]);
 }
 
