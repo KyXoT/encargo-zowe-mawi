@@ -164,8 +164,11 @@ export const siguienteParada = (e, desde = e.parada) => PARADAS.findIndex(
 
 // Las transiciones modifican el estado que reciben (van dentro de `actualizar`). `ui` guarda el punto exacto de la pantalla:
 // { paso, cartasListas, facil, sello, vista, cambiando, final, perdonadas }.
+// Repasando (hay `marca`) se pasa por todas las paradas, también por las hechas.
+export const proxima = (e) => (e.marca
+  ? PARADAS.findIndex((p, i) => i > e.parada && !e.saltadas.includes(p.id)) : siguienteParada(e));
 export function avanzar(e) {
-  const i = siguienteParada(e);
+  const i = proxima(e);
   const { perdonadas } = e.ui || {};
   e.ui = { perdonadas };
   if (i < 0) e.ui.final = true;
@@ -187,6 +190,7 @@ export const paradasAtajo = (e) => PARADAS.filter(
 
 // destino: 'parada:<id>' | 'final' | 'portada' | 'prologo' | 'viaje' | 'subida' | 'libro'
 export function irA(e, destino, ahora = Date.now()) {
+  recordar(e);
   const { perdonadas } = e.ui || {};
   e.ui = { perdonadas };
   if (destino.startsWith('parada:')) {
@@ -199,6 +203,52 @@ export function irA(e, destino, ahora = Date.now()) {
     e.fase = 'ruta'; e.ui.final = true;
   } else e.fase = destino;
   if (e.fase === 'ruta') e.inicio ??= ahora;
+}
+
+// ---- Volver atrás ----
+// Retroceder nunca borra nada: `marca` guarda el punto más lejano para poder retomarlo.
+export function punto(e) {
+  const ui = e.ui || {};
+  return {
+    portada: 0, prologo: 100 + Math.min(ui.paso || 0, 50), viaje: 200 + (ui.cartasListas ? 1 : 0),
+    ruta: 300 + (ui.final ? 90 : e.parada * 2 + (e.llegada ? 1 : 0)), subida: 400, libro: 500,
+  }[e.fase];
+}
+function recordar(e) {
+  if (e.marca && punto(e.marca) >= punto(e)) return;
+  const { sello, vista, cambiando, borrar, ...ui } = e.ui || {};
+  e.marca = { fase: e.fase, parada: e.parada, llegada: e.llegada, ui };
+}
+// Al llegar otra vez al punto más lejano se acaba el repaso.
+export function olvidarMarca(e) {
+  if (e.marca && punto(e) >= punto(e.marca)) delete e.marca;
+}
+export function retomar(e) {
+  if (!e.marca) return;
+  const { perdonadas } = e.ui || {};
+  Object.assign(e, e.marca);
+  if (perdonadas) e.ui.perdonadas = true;
+  delete e.marca;
+  if (e.fase === 'ruta' && !e.ui.final && e.saltadas.includes(PARADAS[e.parada].id)) avanzar(e);
+}
+export function atras(e, pasosPrologo) {
+  e.ui ??= {};
+  const { ui } = e;
+  for (const capa of ['sello', 'cambiando', 'vista', 'borrar']) if (ui[capa]) { delete ui[capa]; return; }
+  if (e.fase === 'portada') return;
+  recordar(e);
+  const { perdonadas } = ui;
+  const a = (fase, nueva = {}) => { e.fase = fase; e.ui = { perdonadas, ...nueva }; };
+  const parada = PARADAS.reduce((n, p, i) => ((ui.final || i < e.parada) && !e.saltadas.includes(p.id) ? i : n), -1);
+  if (e.fase === 'libro') a('subida');
+  else if (e.fase === 'subida') a('ruta', { final: true });
+  else if (e.fase === 'ruta' && e.llegada && !ui.final) e.llegada = false;
+  else if (e.fase === 'ruta' && parada >= 0) { a('ruta'); e.parada = parada; e.llegada = true; }
+  else if (e.fase === 'ruta') a('viaje', { cartasListas: true });
+  else if (e.fase === 'viaje' && ui.cartasListas) a('viaje');
+  else if (e.fase === 'viaje') a('prologo', { paso: pasosPrologo });
+  else if (ui.paso) a('prologo', { paso: ui.paso - 1 });
+  else a('portada');
 }
 
 // Cambia una carta no conseguida por otra que no esté elegida.

@@ -16,19 +16,37 @@ let estado = inicial();
 const oyentes = new Set();
 const clon = (x) => JSON.parse(JSON.stringify(x));
 
-export function cargar() {
+// Lo guardado manda sobre la memoria: con dos pestañas abiertas, ninguna pisa a la otra. Devuelve si había algo distinto.
+export function releer() {
   try {
-    const g = JSON.parse(localStorage.getItem(CLAVE));
-    if (g && g.version === 1) estado = { ...inicial(), ...g };
-  } catch {}
+    const texto = localStorage.getItem(CLAVE);
+    const g = JSON.parse(texto);
+    if (!g || g.version !== 1 || texto === JSON.stringify(estado)) return false;
+    estado = { ...inicial(), ...g };
+    return true;
+  } catch { return false; }
+}
+let guardaBien = true;
+// ¿Se puede guardar de verdad en este navegador?
+export async function comprobarGuardado() {
+  try {
+    localStorage.setItem(`${CLAVE}-prueba`, '1');
+    localStorage.removeItem(`${CLAVE}-prueba`);
+    await abrir();
+    return guardaBien;
+  } catch { return false; }
+}
+export function cargar() {
+  releer();
   navigator.storage?.persist?.().catch(() => {});
   return get();
 }
 export const get = () => clon(estado);
 export function actualizar(fn) {
+  if (guardaBien) releer(); // si no se pudo guardar, lo bueno está en la memoria
   const e = clon(estado);
   estado = fn(e) || e;
-  try { localStorage.setItem(CLAVE, JSON.stringify(estado)); } catch {}
+  try { localStorage.setItem(CLAVE, JSON.stringify(estado)); guardaBien = true; } catch { guardaBien = false; }
   oyentes.forEach((f) => f(get()));
   return get();
 }
@@ -44,12 +62,23 @@ function abrir() {
   bd ??= new Promise((ok, mal) => {
     const r = indexedDB.open('encargo-gatas', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('fotos', { keyPath: 'id' });
-    r.onsuccess = () => ok(r.result);
+    r.onsuccess = () => {
+      r.result.onclose = () => { bd = undefined; };
+      ok(r.result);
+    };
     r.onerror = () => { bd = undefined; mal(r.error); };
   });
   return bd;
 }
+// Safari puede cortar la conexión con el móvil bloqueado: se abre otra y se repite una vez.
 async function tx(modo, fn) {
+  try { return await intento(modo, fn); } catch (error) {
+    if (!['InvalidStateError', 'UnknownError', 'AbortError'].includes(error?.name)) throw error;
+    bd = undefined;
+    return intento(modo, fn);
+  }
+}
+async function intento(modo, fn) {
   const db = await abrir();
   return new Promise((ok, mal) => {
     const t = db.transaction('fotos', modo);
@@ -76,8 +105,9 @@ const aFoto = (r) => {
 export const leerFoto = async (id) => (id ? aFoto(await tx('readonly', (s) => s.get(id))) : null);
 // Lista sin los datos pesados, ordenada por hora.
 export async function listarFotos(tipo) {
-  const salida = [];
+  let salida = [];
   await tx('readonly', (s) => {
+    salida = [];
     s.openCursor().onsuccess = (ev) => {
       const c = ev.target.result;
       if (!c) return;

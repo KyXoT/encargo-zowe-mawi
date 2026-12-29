@@ -1,7 +1,7 @@
 // Menú del chófer: se abre manteniendo pulsado 2 s cualquier corazón con `data-secreto`.
 import { get, actualizar, reiniciar } from './estado.js';
 import { RETO_CERO, PARADAS, CARTAS, TEXTOS } from './historia.js';
-import { avanzar, irA, saltarParadas, paradasAtajo, sellar } from './fotos.js';
+import { avanzar, irA, saltarParadas, paradasAtajo, sellar, olvidarMarca } from './fotos.js';
 
 const T = TEXTOS.secreto;
 const ESPERA = 2000;
@@ -131,11 +131,11 @@ function pedirReinicio(seguro) {
   zona('reinicio').innerHTML = seguro
     ? `<section class="tarjeta" role="alert"><p class="texto">Se borran la partida y todas las fotos guardadas en el juego. No se puede deshacer.</p>
         ${boton('confirmar', T.confirmar, '')}${boton('cancelar', T.cancelar)}</section>`
-    : boton('reiniciar', T.reiniciar);
+    : `${boton('principio', 'Verlo desde el principio, sin borrar')}${boton('reiniciar', T.reiniciar)}`;
 }
 
 function cambiar(fn) {
-  actualizar((e) => { e.ui ??= {}; fn(e); });
+  actualizar((e) => { e.ui ??= {}; fn(e); olvidarMarca(e); });
   cerrar();
   repintar();
 }
@@ -152,6 +152,7 @@ const ACCIONES = {
   atajo: () => cambiar((e) => saltarParadas(e, paradasAtajo(e))),
   adelantar: () => cambiar(adelantar),
   perdonar: () => cambiar((e) => { e.ui.perdonadas = true; }),
+  principio: () => cambiar((e) => irA(e, 'portada')),
   ir: () => { const d = dialogo.querySelector('#s-ir').value; cambiar((e) => irA(e, d)); },
   darPorHecho: () => {
     const id = dialogo.querySelector('#s-reto').value;

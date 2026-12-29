@@ -1,9 +1,9 @@
 // Motor: pinta en <main id="app"> la pantalla que toca según el estado. Todo lo que hay que recordar vive en el estado
 // (incluido `ui`, el punto exacto dentro de cada fase), así que recargar o bloquear el móvil no pierde nada.
-import { cargar, get, actualizar } from './estado.js';
+import { cargar, get, actualizar, releer, reiniciar, comprobarGuardado } from './estado.js';
 import { RETO_CERO, PARADAS, CARTAS, VALOR_CARTAS, TEXTOS as T } from './historia.js';
 import {
-  progreso, buscarReto, esCarta, paradaHecha, siguienteParada,
+  progreso, buscarReto, esCarta, paradaHecha, proxima, atras, retomar, olvidarMarca,
   valorDe, puntosCartas, faltanPuntos, avanzar, sellar, cambiarCarta,
 } from './fotos.js';
 import { gata, icono, medalla, sello, fiesta, caricias, ruta as img } from './arte.js';
@@ -32,12 +32,15 @@ const lamina = (escena, titulo, sub = '') => `<figure class="lamina"><img src="$
     <figcaption>${sub ? `<span>${esc(sub)}</span>` : ''}${h1(titulo)}</figcaption></figure>`;
 const puntos = (n) => `${n} ${n === 1 ? 'punto' : 'puntos'}`;
 
+const volverAtras = `<button type="button" class="atras" data-hacer="atras" aria-label="Volver atrás">${icono('atras')}</button>`;
 function cabecera(e) {
-  if (e.fase !== 'ruta') return `<header class="barra">${corazon}</header>`;
+  // Repasando pantallas anteriores: un toque para volver al punto en el que se estaba.
+  const repaso = e.marca ? `<div class="repaso">${boton('retomar', 'Volver a donde estaba', { clase: 'sec mini', icon: 'flecha' })}</div>` : '';
+  if (e.fase !== 'ruta') return `<header class="barra">${volverAtras}${corazon}</header>${repaso}`;
   const { hechos, total } = progreso(e);
   const marcador = e.ui?.perdonadas ? '' : `${puntosCartas(e)}/${VALOR_CARTAS}`;
-  return `<header class="barra">${corazon}<span class="progreso">${esc(T.ruta.progreso(hechos, total))}<progress max="${total}" value="${hechos}" aria-hidden="true"></progress></span>
-    <button type="button" class="btn sec mini" data-hacer="verCartas" aria-label="${esc(T.ruta.cartasTitulo)}: ${puntosCartas(e)} de ${puntos(VALOR_CARTAS)}">${e.ui?.perdonadas ? icono('check') : medalla('salchicha')}<span>${marcador}</span></button></header>`;
+  return `<header class="barra">${volverAtras}${corazon}<span class="progreso">${esc(T.ruta.progreso(hechos, total))}<progress max="${total}" value="${hechos}" aria-hidden="true"></progress></span>
+    <button type="button" class="btn sec mini" data-hacer="verCartas" aria-label="${esc(T.ruta.cartasTitulo)}: ${puntosCartas(e)} de ${puntos(VALOR_CARTAS)}">${e.ui?.perdonadas ? icono('check') : medalla('salchicha')}<span>${marcador}</span></button></header>${repaso}`;
 }
 
 const mapa = (e) => {
@@ -62,10 +65,15 @@ function tarjetaReto(e, reto, { extra = '' } = {}) {
 }
 
 // ---- Pantallas ----
-function portada() {
+function portada(e) {
+  const pies = e.ui?.borrar
+    ? `${p('Se borra todo lo que habéis hecho, también las fotos subidas aquí. No se puede deshacer.')}${boton('borrarTodo', 'Sí, borrar y empezar')}${boton('atras', 'Mejor no', { clase: 'sec' })}`
+    : e.marca
+      ? `${boton('retomar', 'Seguir donde estábamos')}${boton('empezar', 'Verlo desde el principio', { clase: 'sec' })}${boton('borrar', 'Empezar de cero', { clase: 'texto-solo' })}`
+      : `${p(T.portada.entradilla)}${boton('empezar', T.portada.boton)}`;
   return `<div class="ventana" aria-hidden="true"><img src="${img('ventana')}" alt="" width="756" height="1344"><img class="parpados" src="${img('ventana-cierra')}" alt="" width="310" height="160"></div>
     <div class="cubierta"><h1 class="titulo" tabindex="-1" aria-label="${esc(T.app.nombre)}"><small>El encargo de</small>Zowe y Mawi</h1></div>
-    <div class="pie">${p(T.portada.entradilla)}${boton('empezar', T.portada.boton)}</div>${corazon}`;
+    <div class="pie">${pies}</div>${corazon}`;
 }
 
 function prologo(e) {
@@ -129,7 +137,7 @@ function enParada(e, parada) {
     ${paradaHecha(e, parada) ? '' : p(T.ruta.aviso, 'nota')}
     ${parada.retos.map((r) => tarjetaReto(e, r)).join('')}
     ${boton('verMapa', T.ruta.mapa, { clase: 'sec mini', icon: 'mapa' })}
-    ${paradaHecha(e, parada) ? pie(boton('siguiente', siguienteParada(e) < 0 ? 'Terminar la ruta' : T.ruta.botonSiguiente, { icon: 'flecha' })) : ''}`;
+    ${paradaHecha(e, parada) || e.marca ? pie(boton('siguiente', proxima(e) < 0 ? 'Terminar la ruta' : T.ruta.botonSiguiente, { icon: 'flecha' })) : ''}`;
 }
 
 function vistaCartas(e) {
@@ -162,7 +170,7 @@ function selloPuesto(e, reto) {
   const parada = PARADAS[e.parada];
   const ultimoDeParada = e.fase === 'ruta' && !esCarta(reto.id) && paradaHecha(e, parada);
   const texto = esCarta(reto.id) ? 'Volver a la ruta'
-    : ultimoDeParada && siguienteParada(e) >= 0 ? T.ruta.botonSiguiente : 'Seguir';
+    : ultimoDeParada && proxima(e) >= 0 ? T.ruta.botonSiguiente : 'Seguir';
   return `${cabecera(e)}${sello(reto.id)}${h1(reto.titulo)}
     ${dice(reto.sello, POSE_SELLO[reto.id])}
     ${pie(boton('seguirSello', texto, { id: reto.id, icon: 'flecha' }), boton('deshacer', T.ruta.botonDeshacer, { id: reto.id, clase: 'texto-solo' }))}`;
@@ -175,7 +183,7 @@ const POSE_SELLO = {
 // ---- Pintar ----
 const PANTALLAS = { portada, prologo, viaje, ruta };
 const MODULOS = {
-  subida: async (el) => (await import('./subida.js')).montarSubida(el, { alTerminar: () => ir((e) => { e.fase = 'libro'; e.ui = {}; }) }),
+  subida: async (el) => (await import('./subida.js')).montarSubida(el, { alTerminar: () => ir((e) => { e.fase = 'libro'; limpiar(e); }) }),
   libro: async (el) => (await import('./libro.js')).montarLibro(el, {}),
 };
 let turno = 0;
@@ -226,10 +234,33 @@ async function pintarModulo(e, mio) {
   }
 }
 
-function ir(cambio, opciones) {
-  actualizar((e) => { e.ui ??= {}; cambio(e); });
+const limpiar = (e, ui = {}) => { e.ui = { perdonadas: e.ui?.perdonadas, ...ui }; };
+function ir(cambio, opciones = {}) {
+  actualizar((e) => { e.ui ??= {}; cambio(e); olvidarMarca(e); });
+  if (!opciones.quieto && !opciones.atras) apuntar();
   pintar(opciones);
 }
+
+// ---- Botón o gesto «atrás» del móvil ----
+// Cada pantalla deja una entrada en el historial; al retroceder, se vuelve a la pantalla anterior en vez de salir de la página.
+let entrada = history.state?.n || 0;
+function apuntar() {
+  try { history.pushState({ n: entrada + 1 }, ''); entrada += 1; } catch {}
+}
+const ocupada = () => app.querySelector('.subida-proceso'); // a medio subir fotos no se sale
+function retroceder() {
+  if (!ocupada()) ir((e) => atras(e, T.prologo.length), { atras: true });
+}
+addEventListener('popstate', (ev) => {
+  const n = ev.state?.n || 0;
+  const haciaAtras = n < entrada;
+  entrada = n;
+  if (!haciaAtras) return;
+  const abierto = document.querySelector('dialog[open]');
+  if (abierto) abierto.close();
+  else if (ocupada()) apuntar();
+  else retroceder();
+});
 
 let reloj;
 function avisar(texto) {
@@ -245,7 +276,14 @@ function avisar(texto) {
 
 // ---- Acciones de los botones ----
 const ACCIONES = {
-  empezar: () => ir((e) => { e.fase = 'prologo'; e.ui = { paso: 0 }; }),
+  empezar: () => ir((e) => { e.fase = 'prologo'; limpiar(e, { paso: 0 }); }),
+  atras: retroceder,
+  retomar: () => ir(retomar),
+  borrar: () => ir((e) => { e.ui.borrar = true; }),
+  borrarTodo: async () => {
+    try { await reiniciar(); } catch (error) { console.error(error); avisar(T.errores.generico); }
+    pintar();
+  },
   seguirPrologo: () => ir((e) => { e.ui.paso = (e.ui.paso || 0) + 1; }),
   elegirCarta: (id) => ir((e) => {
     e.cartas = e.cartas.includes(id) ? e.cartas.filter((c) => c !== id) : [...e.cartas, id];
@@ -254,7 +292,8 @@ const ACCIONES = {
   volverACartas: () => ir((e) => { e.ui.cartasListas = false; }),
   aparcado: () => ir((e) => {
     e.fase = 'ruta'; e.inicio ??= Date.now(); e.llegada = false;
-    e.ui = { perdonadas: e.ui.perdonadas };
+    if (e.marca) e.parada = Math.max(0, PARADAS.findIndex((x) => !e.saltadas.includes(x.id)));
+    limpiar(e);
   }),
   pista: () => {
     ir((e) => { e.ui.facil = true; }, { quieto: true });
@@ -280,11 +319,11 @@ const ACCIONES = {
   deshacer: (id) => ir((e) => { delete e.sellos[id]; delete e.ui.sello; }),
   seguirSello: (id) => ir((e) => {
     delete e.ui.sello;
-    if (id === RETO_CERO.id) { e.fase = 'viaje'; e.ui = {}; }
+    if (id === RETO_CERO.id) { e.fase = 'viaje'; limpiar(e); }
     else if (esCarta(id)) { delete e.ui.vista; }
     else if (paradaHecha(e, PARADAS[e.parada])) avanzar(e);
   }),
-  terminar: () => ir((e) => { e.fase = 'subida'; e.ui = {}; }),
+  terminar: () => ir((e) => { e.fase = 'subida'; limpiar(e); }),
   recargar: () => location.reload(),
 };
 app.addEventListener('click', (ev) => {
@@ -297,6 +336,13 @@ cargar();
 montarSecreto({ repintar: () => pintar(), avisar });
 pintar();
 caricias(app);
+comprobarGuardado().then((bien) => {
+  if (!bien) avisar('Este navegador no deja guardar la partida. Abre el enlace en Safari o en Chrome, sin modo incógnito.');
+});
+// Si se ha seguido jugando en otra pestaña, esta se pone al día al volver.
+const ponerAlDia = () => { if (!document.hidden && !ocupada() && releer()) pintar(); };
+document.addEventListener('visibilitychange', ponerAlDia);
+addEventListener('storage', ponerAlDia);
 if ('serviceWorker' in navigator) {
   const habia = navigator.serviceWorker.controller;
   // Versión nueva: se recarga sola, salvo si se están eligiendo las fotos. La partida está guardada.

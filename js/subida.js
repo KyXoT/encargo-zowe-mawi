@@ -95,6 +95,7 @@ export function repartir(fotos, retos, fijas = {}) {
 const T = TEXTOS.subida;
 const PROPIOS = {
   mas: 'Añadir más fotos',
+  cortada: 'Nos quedamos a medias. Elige otra vez todas las fotos: las que ya tenemos no se repiten.',
   delMovil: 'La del móvil',
   puesta: 'Está puesta aquí',
   fuera: 'Si alguna no te gusta, tócala y la dejamos fuera.',
@@ -163,6 +164,7 @@ export async function montarSubida(el, { alTerminar } = {}) {
     const vistas = new Set(camara.flatMap((f) => [f.rapida, `${f.nombre}|${f.peso}|${f.ts}`]));
     let fallos = 0;
     aviso = '';
+    actualizar((x) => { x.subiendo = true; });
     for (const [i, file] of ficheros.entries()) {
       if (!raiz.isConnected) break;
       $('[data-cuenta]').textContent = T.procesando(i + 1, ficheros.length);
@@ -188,6 +190,7 @@ export async function montarSubida(el, { alTerminar } = {}) {
     }
     vela?.release().catch(() => {});
     if (!raiz.isConnected) return;
+    actualizar((x) => { delete x.subiendo; });
     if (fallos && !aviso) aviso = `${T.error} (${fallos} de ${ficheros.length})`;
     await releer();
     if (!camara.length) return inicio();
@@ -285,5 +288,11 @@ export async function montarSubida(el, { alTerminar } = {}) {
   }
 
   try { await releer(); } catch { aviso = TEXTOS.errores.generico; }
+  // Si se cortó a medias, lo ya subido sigue ahí; y si ha cambiado algún encargo, se vuelve a repartir (lo elegido a mano no se toca).
+  if (get().subiendo) {
+    aviso ||= PROPIOS.cortada;
+    actualizar((x) => { delete x.subiendo; });
+  }
+  if (camara.length) redistribuir(camara);
   if (camara.length) revision(); else inicio();
 }

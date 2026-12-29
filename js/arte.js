@@ -13,6 +13,7 @@ const INTERFAZ = {
   check: '<path d="m4.5 12.5 5 5 10-11"/>',
   cerrar: '<path d="m6 6 12 12M18 6 6 18"/>',
   flecha: '<path d="M4 12h16m-6.5-6.5L20 12l-6.5 6.5"/>',
+  atras: '<path d="m14.5 5-7 7 7 7"/>',
   cambiar: '<path d="M4 9a8 8 0 0 1 14-3l2 2m0-5v5h-5M20 15a8 8 0 0 1-14 3l-2-2m0 5v-5h5"/>',
   huella: `<g fill="currentColor" stroke="none">${PATA}</g>`,
 };

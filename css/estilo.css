@@ -43,7 +43,13 @@ h1, h2, h3, p, figure { margin: 0; }
   padding: 26px var(--lado) calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(rgb(20 33 68 / 0), #1a2a54 26px);
 }
 .barra { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 12px; min-height: 64px; margin: 0 calc(var(--lado) * -1); padding: 6px var(--lado); background: linear-gradient(#0d1836 78%, rgb(13 24 54 / 0)); }
-.barra:has(> :only-child) { background: none; }
+[data-fase="prologo"] > .barra, [data-fase="viaje"] > .barra { background: none; }
+.atras { flex: none; display: grid; place-items: center; width: 44px; height: 52px; margin-left: -12px; border: 0; background: none; color: var(--papel); cursor: pointer; }
+.atras .icono { width: 28px; height: 28px; }
+.atras:active { opacity: .6; }
+.pantalla:has(.subida-proceso) .atras { visibility: hidden; }
+.barra .corazon { margin: 0 -4px 0 -14px; }
+.repaso { display: flex; justify-content: flex-end; margin: 0 0 8px; }
 .corazon { flex: none; display: grid; place-items: center; width: 52px; height: 52px; margin-left: -8px; color: #e0444a; cursor: pointer; -webkit-user-select: none; user-select: none; }
 .corazon .icono { width: 30px; height: 30px; pointer-events: none; transition: transform .2s; }
 .corazon:active .icono { transform: scale(.84); }

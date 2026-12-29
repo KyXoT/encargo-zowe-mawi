@@ -1,5 +1,5 @@
 // Sin red después de la primera carga. Sube VERSION al publicar cambios.
-const VERSION = 'encargo-v3';
+const VERSION = 'encargo-v4';
 const FUENTES = 'encargo-fuentes-v1';
 // La misma URL que en index.html.
 const HOJA = 'https://fonts.googleapis.com/css2?family=Young+Serif&family=Nunito:wght@400;700;800&display=swap';
