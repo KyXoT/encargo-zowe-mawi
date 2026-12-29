@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>El encargo de Zowe y Mawi</title>
+  <meta name="description" content="Zowe y Mawi tienen un encargo para ti: fotos de la Navidad de Madrid.">
+  <meta name="theme-color" content="#fffdfa">
+  <meta name="color-scheme" content="light">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="El encargo">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="robots" content="noindex">
+  <link rel="apple-touch-icon" href="img/icono-180.png">
+  <link rel="icon" type="image/png" href="img/icono-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&amp;family=Nunito:wght@400;700;800&amp;display=swap" crossorigin="anonymous" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&amp;family=Nunito:wght@400;700;800&amp;display=swap"></noscript>
+  <link rel="stylesheet" href="css/estilo.css">
+  <link rel="stylesheet" href="css/libro.css">
+</head>
+<body>
+  <main id="app" class="pantalla">
+    <p class="cargando">Despertando a las gatas…</p>
+  </main>
+  <div id="aviso" role="status" aria-live="polite"></div>
+  <noscript>
+    <p class="texto">Este encargo necesita JavaScript. Actívalo en los ajustes del navegador y vuelve a cargar la página.</p>
+    <style>.cargando { display: none; }</style>
+  </noscript>
+  <script>
+    function falloAlArrancar() {
+      document.getElementById('app').innerHTML =
+        '<p class="texto" role="alert">Las gatas no se despiertan: no se ha podido cargar el juego. Comprueba que tienes cobertura y prueba otra vez.</p>' +
+        '<button type="button" class="btn" onclick="location.reload()">Volver a intentarlo</button>';
+    }
+  </script>
+  <script type="module" src="js/app.js" onerror="falloAlArrancar()"></script>
+</body>
+</html>
